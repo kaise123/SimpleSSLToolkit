@@ -26,7 +26,22 @@ public class RenderTests
 
     private static Task OnUiThread(Action action) => Session.Dispatch(action, CancellationToken.None);
 
-    private static Task OnUiThread(Func<Task> action) => Session.Dispatch(action, CancellationToken.None);
+    /// <summary>
+    /// Runs an asynchronous test on the UI thread and stays there until it has
+    /// finished. Handing the session a function that returns a task would only
+    /// wait for the first "await": everything after it would run unchecked.
+    /// </summary>
+    private static Task OnUiThread(Func<Task> action) => Session.Dispatch(() =>
+    {
+        var task = action();
+        while (!task.IsCompleted)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+
+        task.GetAwaiter().GetResult();
+    }, CancellationToken.None);
 
     private static UserControl Shown(Window window, PageViewModel page)
     {
