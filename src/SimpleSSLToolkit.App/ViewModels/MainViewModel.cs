@@ -33,7 +33,8 @@ public partial class MainViewModel : ViewModelBase
             convert,
             new SelfSignedViewModel(services, interaction, Navigate, Export),
             new AuthorityViewModel(services, interaction, Navigate, Export),
-            winStore,
+            // Only where there is a Windows store to work with: on Linux the screen is left out.
+            .. services.SystemStore is null ? (PageViewModel[])[] : [winStore],
         ];
 
         var home = new HomeViewModel(tasks, page => CurrentPage = page);

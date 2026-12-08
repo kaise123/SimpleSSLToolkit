@@ -125,9 +125,8 @@ public sealed class WinStoreScreenTests : IDisposable
 
         Assert.False(plain.Page<RequestViewModel>().CanChooseKeyLocation);
         Assert.False(plain.Page<LibraryViewModel>().CanInstall);
-        var screen = plain.Open<WinStoreViewModel>();
-        Assert.True(screen.IsUnavailable);
-        Assert.Empty(screen.Entries);
+        Assert.DoesNotContain(plain.Main.Pages, p => p is WinStoreViewModel);
+        Assert.Contains(_app.Main.Pages, p => p is WinStoreViewModel);
     }
 
     // ---- Browsing and moving certificates --------------------------------

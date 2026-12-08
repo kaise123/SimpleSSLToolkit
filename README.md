@@ -27,7 +27,7 @@ tar -xzf SimpleSSLToolkit-*-linux-x64-portable.tar.gz
 
 It needs a graphical desktop (X11, or Wayland through XWayland, which every mainstream desktop provides) with the usual `libX11`, `libICE`, `libSM` and `fontconfig` libraries. On Linux:
 
-- the "Windows store" screen and the choice to let Windows hold a key are not available; everything else works the same
+- the "Windows certificate store" screen and the choice to let Windows hold a key are left out; everything else works the same
 - the `Data` folder and every private key file the toolkit saves are readable by you alone (mode 700 and 600), which is also what `ssh` insists on
 - the public-authority check on exports uses the system's trusted roots (the `ca-certificates` package)
 - the replaceable key-format library cannot be updated from inside the app, because the publisher's signature on the download can only be checked on Windows; a new toolkit release brings the new library instead
