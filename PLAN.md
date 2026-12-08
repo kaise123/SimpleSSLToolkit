@@ -9,7 +9,7 @@ A simple, self-contained Windows GUI for everyday certificate work. Linux suppor
   - **Portable (primary):** one self-contained `.exe`, no install, no admin rights.
   - **Runtime-dependent (optional):** a much smaller `.exe` that uses the installed .NET runtime and rolls forward to newer versions, so Microsoft Update keeps the .NET layer patched.
 - **No OpenSSL.** Cryptographic primitives come from Windows (CNG / crypt32) through .NET, and are patched by Windows Update. BouncyCastle covers the extra formats.
-- **Storage:** a `Data` folder beside the exe (fallback `%LOCALAPPDATA%\SimpleSSLToolkit` if not writable). Certificates, keys and pending requests are plain PEM files plus a JSON index. Unencrypted by design: the tool is for trusted machines.
+- **Storage:** a `Data` folder beside the exe (fallback `%LOCALAPPDATA%\SimpleSSLToolkit` if not writable). Each pending request and each certificate is its own dated folder of plain PEM files (`pending\<id>\`, `certificates\<id>\`); there is no separate index to fall out of step. Unencrypted by design: the tool is for trusted machines.
 - **Per-request choice:** app library, or the Windows certificate store (Current User / Local Machine) on Windows.
 - **Platform split:** all Windows-only code sits behind one interface; a Linux build hides the store options.
 

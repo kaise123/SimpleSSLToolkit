@@ -14,14 +14,14 @@
   "screen.pending": {
     "title": "Pending requests",
     "summary": "Finish a request by adding the certificate your provider sent back.",
-    "text": "Every request you create waits here until it is completed. When your provider issues the certificate, drop the file onto the matching request. The toolkit checks it belongs to that request and joins it to the private key it has been keeping.",
+    "text": "Every request you create waits here until it is completed. When your provider issues the certificate, drop the file onto this screen. The toolkit works out which request it belongs to and joins it to the private key it has been keeping.",
     "result": "A complete certificate with its private key, ready to export in whatever format your server needs."
   },
   "screen.library": {
     "title": "My certificates",
-    "summary": "See, import and export the certificates and keys kept in the toolkit.",
-    "text": "This is the toolkit's own collection of certificates and private keys. You can inspect any of them, see when they expire, export them in another format, or import ones made elsewhere.",
-    "result": "A single place to find every certificate you have made or imported, with warnings before they expire."
+    "summary": "See the certificates and keys kept in the toolkit, and when they expire.",
+    "text": "This is the toolkit's own collection of certificates and private keys. You can inspect any of them and see when they expire. Each one is kept as ordinary files, which the Show files button opens.",
+    "result": "A single place to find every certificate you have completed, with warnings before they expire."
   },
   "screen.convert": {
     "title": "Convert",
@@ -76,5 +76,89 @@
     "text": "Type any word, such as \"CSR\" or \"export\", to show only the help entries that mention it. Clear the box to see everything.",
     "when": "Use it whenever you meet a term you do not recognise.",
     "recommended": "Leave empty to browse all entries."
+  },
+  "field.commonName": {
+    "title": "Domain name (Common Name)",
+    "text": "The main address the certificate is for, exactly as people type it to reach your server, such as www.example.com. Use *.example.com (a wildcard) to cover every name directly under example.com, such as mail.example.com and shop.example.com. For a device on your own network you can use its name or its IP address. In certificate terms this is the Common Name, or CN.",
+    "when": "Always fill this in. It is the only required field.",
+    "recommended": "The exact address users will visit, without https:// or any path."
+  },
+  "field.alternativeNames": {
+    "title": "Extra names (Subject Alternative Names)",
+    "text": "Other addresses the same certificate should also work for. A common case is covering both example.com and www.example.com. Enter one per line; domain names, wildcards and IP addresses are all accepted. The domain name above is included automatically, so you do not need to repeat it. In certificate terms these are Subject Alternative Names, or SANs.",
+    "when": "Add names when one server answers to more than one address. Providers may charge per extra name.",
+    "recommended": "Leave empty if the certificate is for a single address."
+  },
+  "field.organization": {
+    "title": "Organisation (O)",
+    "text": "The legal name of the company or body that owns the domain, such as Example Ltd. Providers check this for organisation-validated and extended-validation certificates. For basic domain-validated certificates, and for certificates you sign yourself, it is ignored or purely informational.",
+    "when": "Fill it in if your provider asks for it or if you are buying an organisation-validated certificate.",
+    "recommended": "Your organisation's registered name, or leave empty for a basic certificate."
+  },
+  "field.country": {
+    "title": "Country (C)",
+    "text": "The two-letter code of the country where the organisation is based, such as GB for the United Kingdom, US for the United States or DE for Germany. It must be exactly two letters.",
+    "when": "Fill it in whenever you fill in the organisation. Some providers require it.",
+    "recommended": "Your country's two-letter code, or leave empty for a basic certificate."
+  },
+  "field.purpose": {
+    "title": "What it will be used for (Extended Key Usage)",
+    "text": "Certificates are marked with what they are allowed to do, and software refuses to use them for anything else. \"Website or server\" is for web servers, mail servers, VPNs and other services people connect to. \"Client\" identifies a user or device to a server. \"Server and client\" suits services that connect to each other. \"Code signing\" is for signing software.",
+    "when": "Change it only when the certificate is not for a server.",
+    "recommended": "Website or server"
+  },
+  "field.keyType": {
+    "title": "Key type and size",
+    "text": "The kind of private key made for the certificate. RSA works with everything, including old devices; bigger sizes are stronger but slower. ECDSA keys are much smaller and faster for the same strength, but very old software cannot use them.",
+    "when": "Change it if your provider or software asks for a specific type, or to use ECDSA on modern systems.",
+    "recommended": "RSA 2048-bit for the widest compatibility. ECDSA P-256 if everything involved is modern."
+  },
+  "field.hash": {
+    "title": "Signature hash",
+    "text": "The algorithm used to sign the request or certificate. All three choices are secure. Public providers sign with their own choice regardless of what the request uses.",
+    "when": "Change it only if a security policy you must follow names a specific one.",
+    "recommended": "SHA-256"
+  },
+  "field.department": {
+    "title": "Department (Organisational Unit, OU)",
+    "text": "A division inside the organisation, such as IT or Web Team. Public providers no longer include this in certificates and ignore it. It can still be useful as a label on certificates you sign yourself.",
+    "when": "Fill it in only for your own internal certificates, to tell them apart.",
+    "recommended": "Leave empty."
+  },
+  "field.locality": {
+    "title": "City or town (Locality, L)",
+    "text": "The city or town where the organisation is based, written in full, such as London.",
+    "when": "Fill it in if your provider asks for it, usually for organisation-validated certificates.",
+    "recommended": "Leave empty unless asked for."
+  },
+  "field.state": {
+    "title": "State, county or region (ST)",
+    "text": "The state, province, county or region where the organisation is based, written in full, such as Greater London or California. Do not abbreviate.",
+    "when": "Fill it in if your provider asks for it, usually for organisation-validated certificates.",
+    "recommended": "Leave empty unless asked for."
+  },
+  "field.email": {
+    "title": "Contact email address",
+    "text": "An email address written into the certificate's details. Public providers ignore it and many advise against including it, because it becomes publicly visible.",
+    "when": "Fill it in only for internal certificates where you want a contact shown.",
+    "recommended": "Leave empty."
+  },
+  "request.csrText": {
+    "title": "The request (CSR)",
+    "text": "This block of text is the Certificate Signing Request, or CSR. It contains the names you entered and the public half of your key, signed to prove you hold the private half. It is safe to send: it contains nothing secret. Your provider needs all of it, including the BEGIN and END lines.",
+    "when": "You cannot edit it. To change anything, create another request.",
+    "recommended": "Use Copy request and paste it into your provider's form, or save it as a file if they ask for an upload."
+  },
+  "pending.complete": {
+    "title": "Completing a request",
+    "text": "Your provider sends back a certificate file, usually ending in .crt, .cer, .pem or .p7b, or as text in an email. Give it to the toolkit by dropping the file here, choosing it, or copying the text and using Paste. The toolkit checks which waiting request it was issued for, joins it to that request's private key, and keeps any intermediate certificates that came in the same file.",
+    "when": "Do this as soon as the certificate arrives. If the provider sends several files, use the one named after your domain.",
+    "recommended": "Drop the file onto this screen."
+  },
+  "library.details": {
+    "title": "Certificate details",
+    "text": "The facts about the selected certificate: who issued it, which addresses it covers, when it expires and whether its private key is held here. The thumbprint and fingerprint are unique identifiers you can compare with what a server or Windows shows to confirm it is the same certificate.",
+    "when": "Nothing here can be edited. A certificate's contents are fixed when it is issued.",
+    "recommended": "Check the expiry date and renew before it passes."
   }
 }

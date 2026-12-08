@@ -56,14 +56,15 @@ public sealed class FoundationTests : IDisposable
     [Fact]
     public void Changing_theme_applies_and_saves_it()
     {
-        var store = new SettingsStore(_temp);
+        using var environment = new TestEnvironment();
         string? applied = null;
-        var vm = new SettingsViewModel(store, new AppSettings(), t => applied = t);
+        var vm = new SettingsViewModel(environment.Services, environment.Interaction, t => applied = t);
 
         vm.SelectedTheme = vm.Themes.Single(t => t.Value == "Dark");
 
         Assert.Equal("Dark", applied);
-        Assert.Equal("Dark", store.Load().Theme);
+        Assert.Equal("Dark", new SettingsStore(environment.DataDirectory).Load().Theme);
+        Assert.Equal(environment.DataDirectory, vm.DataFolder);
     }
 
     [Fact]
@@ -87,7 +88,8 @@ public sealed class FoundationTests : IDisposable
     [Fact]
     public void Home_tile_navigates_to_its_screen()
     {
-        var main = new MainViewModel();
+        using var environment = new TestEnvironment();
+        var main = environment.Main;
         var home = Assert.IsType<HomeViewModel>(main.CurrentPage);
 
         home.OpenCommand.Execute(home.Tasks[3]);

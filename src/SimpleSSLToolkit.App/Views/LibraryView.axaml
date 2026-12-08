@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.LibraryView"
+             x:DataType="vm:LibraryViewModel">
+    <StackPanel>
+        <c:ScreenHeader HelpId="screen.library" />
+
+        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,0,0,16"
+                   IsVisible="{Binding HasStatus}" />
+
+        <StackPanel IsVisible="{Binding IsEmpty}" Spacing="12" MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock TextWrapping="Wrap" Text="There are no certificates here yet. A certificate appears here once a pending request is completed." />
+            <Button Content="Request a certificate" Command="{Binding NewRequestCommand}" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="320,*" IsVisible="{Binding !IsEmpty}">
+            <ListBox Grid.Column="0" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
+                     Background="Transparent" VerticalAlignment="Top">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LibraryItemViewModel">
+                        <StackPanel Spacing="3" Margin="0,6">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding IssuerText}" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding ExpiryText}" Opacity="0.75" IsVisible="{Binding !NeedsAttention}" />
+                            <TextBlock Text="{Binding ExpiryText}" IsVisible="{Binding NeedsAttention}"
+                                       Foreground="{DynamicResource WarningTextBrush}" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel Grid.Column="1" Margin="28,0,0,0" Spacing="14" IsVisible="{Binding HasSelection}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding Selected.Name}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <c:HelpTip HelpId="library.details" />
+                </StackPanel>
+                <TextBlock Text="{Binding Selected.ExpiryText}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Selected.KeyText}" TextWrapping="Wrap" Opacity="0.85" />
+
+                <ItemsControl ItemsSource="{Binding Selected.Details}" Margin="0,6,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DetailLine">
+                            <StackPanel Margin="0,0,0,10">
+                                <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
+                                <SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsConfirmingDelete}">
+                    <Button Content="Show files" Command="{Binding ShowFilesCommand}" />
+                    <Button Content="Delete…" Command="{Binding AskDeleteCommand}" />
+                </StackPanel>
+
+                <StackPanel Spacing="10" IsVisible="{Binding IsConfirmingDelete}">
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource ErrorTextBrush}"
+                               Text="Delete this certificate and, if held here, its private key? Anything already installed elsewhere keeps working, but this copy cannot be recovered." />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Content="Yes, delete it" Command="{Binding ConfirmDeleteCommand}" />
+                        <Button Content="Keep it" Command="{Binding CancelDeleteCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

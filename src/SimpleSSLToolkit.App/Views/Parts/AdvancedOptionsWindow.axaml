@@ -1,0 +1,70 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+        xmlns:c="using:SimpleSSLToolkit.App.Controls"
+        x:Class="SimpleSSLToolkit.App.Views.Parts.AdvancedOptionsWindow"
+        x:DataType="vm:CertificateFormViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Width="520" Height="680" MinWidth="420" MinHeight="400"
+        WindowStartupLocation="CenterOwner"
+        Title="Advanced options">
+    <DockPanel Margin="24">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="12" Margin="0,20,0,0">
+            <Button Classes="accent" Content="Done" Click="OnDone" IsDefault="True" />
+            <Button Content="Reset to standard" Command="{Binding ResetAdvancedCommand}" />
+        </StackPanel>
+
+        <ScrollViewer>
+            <StackPanel Spacing="20" Margin="0,0,12,0">
+                <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                           Text="Everything here is optional. The standard choices suit almost every certificate; change something only if your provider or your software asks for it." />
+
+                <c:Field HelpId="field.purpose">
+                    <ComboBox ItemsSource="{Binding PurposeOptions}" SelectedItem="{Binding SelectedPurpose}" MinWidth="320">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PurposeOption">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </c:Field>
+
+                <c:Field HelpId="field.keyType">
+                    <ComboBox ItemsSource="{Binding KeyOptions}" SelectedItem="{Binding SelectedKey}" MinWidth="320">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:KeyOption">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </c:Field>
+
+                <c:Field HelpId="field.hash">
+                    <ComboBox ItemsSource="{Binding HashOptions}" SelectedItem="{Binding SelectedHash}" MinWidth="320">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HashOption">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </c:Field>
+
+                <c:Field HelpId="field.department">
+                    <TextBox Text="{Binding Department}" PlaceholderText="Optional. Example: IT" />
+                </c:Field>
+
+                <c:Field HelpId="field.locality">
+                    <TextBox Text="{Binding Locality}" PlaceholderText="Optional. Example: London" />
+                </c:Field>
+
+                <c:Field HelpId="field.state">
+                    <TextBox Text="{Binding State}" PlaceholderText="Optional. Example: Greater London" />
+                </c:Field>
+
+                <c:Field HelpId="field.email">
+                    <TextBox Text="{Binding Email}" PlaceholderText="Optional. Example: admin@example.com" />
+                </c:Field>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

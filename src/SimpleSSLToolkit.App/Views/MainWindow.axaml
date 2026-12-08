@@ -25,8 +25,15 @@
             </DockPanel>
         </Border>
 
-        <ScrollViewer Grid.Column="1">
-            <ContentControl Content="{Binding CurrentPage}" Margin="36,28" />
-        </ScrollViewer>
+        <DockPanel Grid.Column="1">
+            <Border DockPanel.Dock="Top" Padding="36,10" IsVisible="{Binding HasStartupWarning}"
+                    Background="{DynamicResource SidebarBackgroundBrush}">
+                <TextBlock Text="{Binding StartupWarning}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource WarningTextBrush}" />
+            </Border>
+            <ScrollViewer>
+                <ContentControl Content="{Binding CurrentPage}" Margin="36,28" />
+            </ScrollViewer>
+        </DockPanel>
     </Grid>
 </Window>

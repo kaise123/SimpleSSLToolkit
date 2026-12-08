@@ -5,7 +5,7 @@ using Avalonia.Styling;
 using SimpleSSLToolkit.App.ViewModels;
 using SimpleSSLToolkit.App.Views;
 using SimpleSSLToolkit.Core;
-using SimpleSSLToolkit.Core.Settings;
+using SimpleSSLToolkit.App.Services;
 
 namespace SimpleSSLToolkit.App;
 
@@ -20,14 +20,12 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var store = new SettingsStore(AppPaths.DataDirectory);
-            var settings = store.Load();
-            ApplyTheme(settings.Theme);
+            var services = new ToolkitServices(AppPaths.DataDirectory);
+            ApplyTheme(services.Settings.Theme);
 
-            desktop.MainWindow = new MainWindow
-            {
-                DataContext = new MainViewModel(store, settings, ApplyTheme),
-            };
+            var window = new MainWindow();
+            window.DataContext = new MainViewModel(services, new WindowInteraction(window), ApplyTheme);
+            desktop.MainWindow = window;
         }
 
         base.OnFrameworkInitializationCompleted();

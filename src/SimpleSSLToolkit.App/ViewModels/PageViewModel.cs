@@ -12,4 +12,9 @@ public abstract class PageViewModel(string helpId) : ViewModelBase
     public string Title => Help.Title;
 
     public string? Summary => Help.Summary;
+
+    /// <summary>Called each time the screen is opened, so it can refresh what it shows.</summary>
+    public virtual void OnShown()
+    {
+    }
 }

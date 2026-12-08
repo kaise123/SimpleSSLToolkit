@@ -278,7 +278,7 @@ public sealed class CertificateEngine(CryptoDefaults defaults, TimeProvider? clo
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static string? CommonNameOf(X500DistinguishedName name) =>
+    internal static string? CommonNameOf(X500DistinguishedName name) =>
         name.EnumerateRelativeDistinguishedNames()
             .Where(rdn => !rdn.HasMultipleElements && rdn.GetSingleElementType().Value == CommonNameOid)
             .Select(rdn => rdn.GetSingleElementValue())

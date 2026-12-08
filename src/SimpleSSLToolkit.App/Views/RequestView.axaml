@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             xmlns:parts="using:SimpleSSLToolkit.App.Views.Parts"
+             x:Class="SimpleSSLToolkit.App.Views.RequestView"
+             x:DataType="vm:RequestViewModel">
+    <StackPanel>
+        <c:ScreenHeader HelpId="screen.request" />
+
+        <!-- Step 1: fill in the form -->
+        <StackPanel IsVisible="{Binding IsEditing}" Spacing="20" MaxWidth="560" HorizontalAlignment="Left">
+            <parts:CertificateFormView DataContext="{Binding Form}" />
+
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource ErrorTextBrush}"
+                       IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="accent" Content="Create request" Command="{Binding CreateCommand}" />
+                <Button Content="Advanced options…" Command="{Binding AdvancedCommand}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding Form.AdvancedSummary}" TextWrapping="Wrap" Opacity="0.75" />
+        </StackPanel>
+
+        <!-- Step 2: hand the request to the provider -->
+        <StackPanel IsVisible="{Binding IsDone}" Spacing="16" MaxWidth="680" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding DoneTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SuccessTextBrush}" />
+
+            <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold" Text="What to do next" />
+                <TextBlock TextWrapping="Wrap" Text="1. Copy or save the request below and give it to your certificate provider. They usually ask you to paste it into their order form." />
+                <TextBlock TextWrapping="Wrap" Text="2. When they send your certificate, open Pending requests and add the file there." />
+                <TextBlock TextWrapping="Wrap" Opacity="0.85" Text="The private key was made at the same time and is kept here in the toolkit. You never need to send it to anyone." />
+            </StackPanel>
+
+            <c:Field HelpId="request.csrText">
+                <TextBox Text="{Binding CsrPem, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                         FontFamily="Consolas,Menlo,monospace" FontSize="12" Height="240" />
+            </c:Field>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="accent" Content="Copy request" Command="{Binding CopyCommand}" />
+                <Button Content="Save as a file…" Command="{Binding SaveCommand}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SuccessTextBrush}"
+                       IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,12,0,0">
+                <Button Content="Go to Pending requests" Command="{Binding ShowPendingCommand}" />
+                <Button Content="Create another request" Command="{Binding AnotherCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

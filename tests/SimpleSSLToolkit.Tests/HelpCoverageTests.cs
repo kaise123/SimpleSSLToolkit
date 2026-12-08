@@ -50,8 +50,9 @@ public class HelpCoverageTests
     [MemberData(nameof(ViewFiles))]
     public void Every_screen_has_a_header(string view)
     {
-        if (view == "MainWindow.axaml")
-            return; // The window frame, not a screen.
+        // Only whole screens need a header: not the window frame, nor the reusable parts in sub-folders.
+        if (view == "MainWindow.axaml" || Path.GetDirectoryName(view) is { Length: > 0 })
+            return;
 
         var headers = Load(view).Descendants().Where(e => e.Name.LocalName == "ScreenHeader").ToList();
         Assert.True(headers.Count == 1, $"{view} needs exactly one ScreenHeader.");
@@ -85,7 +86,8 @@ public class HelpCoverageTests
     [Fact]
     public void Every_page_in_the_sidebar_is_documented()
     {
-        foreach (var page in new MainViewModel().Pages)
+        using var environment = new TestEnvironment();
+        foreach (var page in environment.Main.Pages)
         {
             var entry = Catalog.Find(page.HelpId);
             Assert.True(entry is not null, $"Page \"{page.HelpId}\" has no entry in help.json.");

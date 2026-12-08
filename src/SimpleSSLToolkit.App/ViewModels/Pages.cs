@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using SimpleSSLToolkit.Core;
+using SimpleSSLToolkit.App.Services;
 using SimpleSSLToolkit.Core.Help;
-using SimpleSSLToolkit.Core.Settings;
 
 namespace SimpleSSLToolkit.App.ViewModels;
 
@@ -31,17 +29,17 @@ public sealed record ThemeOption(string Value, string Label);
 
 public partial class SettingsViewModel : PageViewModel
 {
-    private readonly SettingsStore? _store;
-    private readonly AppSettings _settings;
+    private readonly ToolkitServices _services;
+    private readonly IInteraction? _interaction;
     private readonly Action<string>? _applyTheme;
 
-    public SettingsViewModel(SettingsStore? store = null, AppSettings? settings = null, Action<string>? applyTheme = null)
+    public SettingsViewModel(ToolkitServices services, IInteraction? interaction = null, Action<string>? applyTheme = null)
         : base("screen.settings")
     {
-        _store = store;
-        _settings = settings ?? new AppSettings();
+        _services = services;
+        _interaction = interaction;
         _applyTheme = applyTheme;
-        SelectedTheme = Themes.FirstOrDefault(t => t.Value == _settings.Theme) ?? Themes[0];
+        SelectedTheme = Themes.FirstOrDefault(t => t.Value == services.Settings.Theme) ?? Themes[0];
     }
 
     public IReadOnlyList<ThemeOption> Themes { get; } =
@@ -54,20 +52,19 @@ public partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     public partial ThemeOption SelectedTheme { get; set; }
 
-    public string DataFolder => AppPaths.DataDirectory;
+    public string DataFolder => _services.DataDirectory;
 
     partial void OnSelectedThemeChanged(ThemeOption value)
     {
-        if (value is null || value.Value == _settings.Theme)
+        if (value is null || value.Value == _services.Settings.Theme)
             return;
-        _settings.Theme = value.Value;
+        _services.Settings.Theme = value.Value;
         _applyTheme?.Invoke(value.Value);
-        _store?.Save(_settings);
+        _services.SettingsStore.Save(_services.Settings);
     }
 
     [RelayCommand]
-    private void OpenDataFolder() =>
-        Process.Start(new ProcessStartInfo(DataFolder) { UseShellExecute = true });
+    private void OpenDataFolder() => _interaction?.OpenFolder(DataFolder);
 }
 
 public sealed record HelpTopic(string Id, HelpEntry Entry);

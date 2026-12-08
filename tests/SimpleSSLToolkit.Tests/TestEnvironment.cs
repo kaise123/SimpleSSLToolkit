@@ -1,0 +1,69 @@
+using SimpleSSLToolkit.App.Services;
+using SimpleSSLToolkit.App.ViewModels;
+
+namespace SimpleSSLToolkit.Tests;
+
+/// <summary>Stands in for the desktop: records what the screens asked for and returns canned answers.</summary>
+public sealed class FakeInteraction : IInteraction
+{
+    public string? Clipboard { get; set; }
+    public PickedFile? FileToPick { get; set; }
+    public bool AcceptSave { get; set; } = true;
+    public List<(string Name, string Text)> Saved { get; } = [];
+    public List<string> OpenedFolders { get; } = [];
+    public int AdvancedShown { get; private set; }
+
+    public Task CopyTextAsync(string text)
+    {
+        Clipboard = text;
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> ReadClipboardTextAsync() => Task.FromResult(Clipboard);
+
+    public Task<bool> SaveTextFileAsync(string title, string suggestedName, string text)
+    {
+        if (AcceptSave)
+            Saved.Add((suggestedName, text));
+        return Task.FromResult(AcceptSave);
+    }
+
+    public Task<PickedFile?> PickFileAsync(string title) => Task.FromResult(FileToPick);
+
+    public Task ShowAdvancedOptionsAsync(CertificateFormViewModel form)
+    {
+        AdvancedShown++;
+        return Task.CompletedTask;
+    }
+
+    public void OpenFolder(string path) => OpenedFolders.Add(path);
+}
+
+/// <summary>A complete app (minus the window) over a throwaway data folder.</summary>
+public sealed class TestEnvironment : IDisposable
+{
+    public TestEnvironment(Action<string>? prepareDataDirectory = null)
+    {
+        DataDirectory = Directory.CreateTempSubdirectory("sslkit-app-").FullName;
+        prepareDataDirectory?.Invoke(DataDirectory);
+        Services = new ToolkitServices(DataDirectory);
+        Main = new MainViewModel(Services, Interaction);
+    }
+
+    public string DataDirectory { get; }
+    public ToolkitServices Services { get; }
+    public FakeInteraction Interaction { get; } = new();
+    public MainViewModel Main { get; }
+
+    public T Page<T>() where T : PageViewModel => Main.Pages.OfType<T>().Single();
+
+    /// <summary>Opens a screen the way the sidebar does.</summary>
+    public T Open<T>() where T : PageViewModel
+    {
+        var page = Page<T>();
+        Main.CurrentPage = page;
+        return page;
+    }
+
+    public void Dispose() => Directory.Delete(DataDirectory, recursive: true);
+}

@@ -2,7 +2,7 @@
 
 A simple Windows app for everyday certificate work, with nothing to install.
 
-**Status:** early development. The app shell, settings and in-app help are built; the certificate features are not yet.
+**Status:** early development. You can create certificate requests, complete them when the certificate arrives, and view the results. Converting, self-signed certificates, your own Certificate Authority and the Windows store are still to come.
 
 ## Planned features
 

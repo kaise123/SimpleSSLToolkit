@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.Parts.CertificateFormView"
+             x:DataType="vm:CertificateFormViewModel">
+    <!-- The four everyday fields. Everything else is in AdvancedOptionsWindow. -->
+    <StackPanel Spacing="20">
+        <c:Field HelpId="field.commonName">
+            <TextBox Text="{Binding CommonName}" PlaceholderText="Example: www.example.com" />
+        </c:Field>
+
+        <c:Field HelpId="field.alternativeNames">
+            <TextBox Text="{Binding AlternativeNames}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72"
+                     PlaceholderText="Optional. One per line, for example:&#x0a;example.com&#x0a;mail.example.com" />
+        </c:Field>
+
+        <c:Field HelpId="field.organization">
+            <TextBox Text="{Binding Organization}" PlaceholderText="Optional. Example: Example Ltd" />
+        </c:Field>
+
+        <c:Field HelpId="field.country">
+            <TextBox Text="{Binding Country}" MaxLength="2" Width="120" HorizontalAlignment="Left"
+                     PlaceholderText="e.g. GB" />
+        </c:Field>
+    </StackPanel>
+</UserControl>

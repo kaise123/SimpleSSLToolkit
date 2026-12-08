@@ -13,9 +13,15 @@
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#F1F3F5" />
+                    <SolidColorBrush x:Key="ErrorTextBrush" Color="#B3261E" />
+                    <SolidColorBrush x:Key="SuccessTextBrush" Color="#0B6A0B" />
+                    <SolidColorBrush x:Key="WarningTextBrush" Color="#8A5300" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#26282B" />
+                    <SolidColorBrush x:Key="ErrorTextBrush" Color="#FF9A8F" />
+                    <SolidColorBrush x:Key="SuccessTextBrush" Color="#7FD67F" />
+                    <SolidColorBrush x:Key="WarningTextBrush" Color="#F2C661" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>

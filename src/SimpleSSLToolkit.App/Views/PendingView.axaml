@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.PendingView"
+             x:DataType="vm:PendingViewModel">
+    <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+        <c:ScreenHeader HelpId="screen.pending" />
+
+        <StackPanel IsVisible="{Binding HasStatus}" Spacing="10" Margin="0,0,0,20">
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" IsVisible="{Binding StatusIsError}"
+                       Foreground="{DynamicResource ErrorTextBrush}" />
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" IsVisible="{Binding !StatusIsError}"
+                       Foreground="{DynamicResource SuccessTextBrush}" />
+            <Button Content="Open My certificates" Command="{Binding ShowLibraryCommand}"
+                    IsVisible="{Binding JustCompleted}" />
+        </StackPanel>
+
+        <!-- Nothing waiting -->
+        <StackPanel IsVisible="{Binding IsEmpty}" Spacing="12" Margin="0,0,0,20">
+            <TextBlock TextWrapping="Wrap" Text="No requests are waiting. When you create a request, it appears here until your provider sends the certificate." />
+            <Button Content="Request a certificate" Command="{Binding NewRequestCommand}" />
+        </StackPanel>
+
+        <!-- Where the provider's file goes -->
+        <Border IsVisible="{Binding !IsEmpty}" Padding="20" CornerRadius="8" Margin="0,0,0,20"
+                Background="{DynamicResource SidebarBackgroundBrush}">
+            <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Got your certificate?" />
+                    <c:HelpTip HelpId="pending.complete" />
+                </StackPanel>
+                <TextBlock TextWrapping="Wrap" Text="Drop the file anywhere on this screen, or use a button. The toolkit works out which request it belongs to." />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Classes="accent" Content="Choose certificate file…" Command="{Binding ChooseFileCommand}" />
+                    <Button Content="Paste certificate text" Command="{Binding PasteCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PendingItemViewModel">
+                    <Border Padding="18" CornerRadius="8" Margin="0,0,0,12"
+                            BorderThickness="1" BorderBrush="{DynamicResource SidebarBackgroundBrush}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Covers}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Facts}" TextWrapping="Wrap" Opacity="0.75" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0"
+                                        IsVisible="{Binding !IsConfirmingDelete}">
+                                <Button Content="Copy request" Command="{Binding CopyCommand}" />
+                                <Button Content="Save request…" Command="{Binding SaveCommand}" />
+                                <Button Content="Show files" Command="{Binding ShowFilesCommand}" />
+                                <Button Content="Delete…" Command="{Binding AskDeleteCommand}" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="10" Margin="0,6,0,0" IsVisible="{Binding IsConfirmingDelete}">
+                                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource ErrorTextBrush}"
+                                           Text="Delete this request and its private key? A certificate issued for it could then never be used. This cannot be undone." />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button Content="Yes, delete it" Command="{Binding ConfirmDeleteCommand}" />
+                                    <Button Content="Keep it" Command="{Binding CancelDeleteCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,300 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using SimpleSSLToolkit.Core.Certificates;
+
+namespace SimpleSSLToolkit.Core.Library;
+
+/// <summary>A request waiting for its certificate. The private key sits beside it.</summary>
+public sealed record PendingRequest(
+    string Id,
+    string Folder,
+    string Name,
+    string Subject,
+    IReadOnlyList<string> Names,
+    string KeyDescription,
+    DateTimeOffset Created)
+{
+    public string CsrPath => Path.Combine(Folder, LibraryStore.RequestFile);
+    public string KeyPath => Path.Combine(Folder, LibraryStore.KeyFile);
+}
+
+public sealed record StoredCertificate(
+    string Id,
+    string Folder,
+    string Name,
+    string Subject,
+    string Issuer,
+    IReadOnlyList<string> Names,
+    string KeyDescription,
+    DateTimeOffset NotBefore,
+    DateTimeOffset NotAfter,
+    string SerialNumber,
+    string Sha1Thumbprint,
+    string Sha256Fingerprint,
+    bool HasPrivateKey,
+    bool IsAuthority,
+    bool IsSelfSigned,
+    int ChainLength,
+    DateTimeOffset Added)
+{
+    public string CertificatePath => Path.Combine(Folder, LibraryStore.CertificateFileName);
+    public string KeyPath => Path.Combine(Folder, LibraryStore.KeyFile);
+    public string ChainPath => Path.Combine(Folder, LibraryStore.ChainFile);
+}
+
+/// <param name="Certificate">The finished certificate, now in the library.</param>
+/// <param name="RequestName">The pending request it completed.</param>
+public sealed record CompletionResult(StoredCertificate Certificate, string RequestName);
+
+/// <summary>
+/// The toolkit's own collection, kept as ordinary files in the data folder:
+/// <code>
+/// pending\&lt;id&gt;\request.csr, private.key
+/// certificates\&lt;id&gt;\certificate.crt, private.key (if held), chain.pem (if any)
+/// </code>
+/// Everything shown about an item is read from those files, so there is no
+/// separate index to fall out of step. Folder names start with the date and
+/// time they were made, then the name, so they are easy to find by hand.
+/// Files are unencrypted by design: the toolkit is for trusted machines.
+/// </summary>
+public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = null)
+{
+    public const string RequestFile = "request.csr";
+    public const string KeyFile = "private.key";
+    public const string CertificateFileName = "certificate.crt";
+    public const string ChainFile = "chain.pem";
+
+    private const string IdTimeFormat = "yyyyMMdd-HHmmss";
+
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    public string PendingDirectory { get; } = Path.Combine(dataDirectory, "pending");
+    public string CertificatesDirectory { get; } = Path.Combine(dataDirectory, "certificates");
+
+    // ---- Pending requests -------------------------------------------------
+
+    public PendingRequest AddPending(CertificateRequestResult request)
+    {
+        var name = CertificateInfo.DisplayName(LoadRequest(request.CsrPem).SubjectName);
+        var folder = NewFolder(PendingDirectory, name);
+        File.WriteAllText(Path.Combine(folder, RequestFile), request.CsrPem);
+        File.WriteAllText(Path.Combine(folder, KeyFile), request.PrivateKeyPem);
+        return ReadPending(folder)!;
+    }
+
+    /// <summary>Newest first. Folders that cannot be read are skipped.</summary>
+    public IReadOnlyList<PendingRequest> ListPending() =>
+        Folders(PendingDirectory).Select(ReadPending).OfType<PendingRequest>()
+            .OrderByDescending(p => p.Created).ThenByDescending(p => p.Id, StringComparer.Ordinal).ToList();
+
+    /// <summary>Deletes the request and its private key. This cannot be undone.</summary>
+    public void DeletePending(string id) => DeleteFolder(PendingDirectory, id);
+
+    /// <summary>
+    /// Takes the file a provider sent back, finds the pending request whose
+    /// private key it belongs to, and moves the pair into the library together
+    /// with any intermediate certificates that came in the same file.
+    /// </summary>
+    /// <exception cref="CertificateInputException">The file is not a certificate, or matches no pending request.</exception>
+    public CompletionResult Complete(byte[] fileContent)
+    {
+        var certificates = CertificateFile.ReadCertificates(fileContent);
+        try
+        {
+            foreach (var pending in ListPending())
+            {
+                var keyPem = File.ReadAllText(pending.KeyPath);
+                using var key = CertificateEngine.LoadPrivateKey(keyPem);
+                var match = certificates.FirstOrDefault(c => CertificateEngine.KeyMatches(c, key));
+                if (match is null)
+                    continue;
+
+                // Write the finished item first; only then remove the request, so a
+                // failure part-way never loses the private key.
+                var stored = WriteCertificate(match, keyPem, certificates.Where(c => !ReferenceEquals(c, match)));
+                Directory.Delete(pending.Folder, recursive: true);
+                return new CompletionResult(stored, pending.Name);
+            }
+        }
+        finally
+        {
+            foreach (var certificate in certificates)
+                certificate.Dispose();
+        }
+
+        throw new CertificateInputException("File",
+            "This certificate does not belong to any pending request here. " +
+            "If your provider sent several files, use the one named after your domain, not the \"CA bundle\" or \"intermediate\" file. " +
+            "If the request was made on another machine or with another tool, its private key is not in this toolkit.");
+    }
+
+    // ---- Certificates -----------------------------------------------------
+
+    /// <summary>
+    /// Adds a certificate to the library. Its private key is stored too when it
+    /// has one. <paramref name="others"/> are sorted into its chain.
+    /// </summary>
+    public StoredCertificate AddCertificate(X509Certificate2 certificate, IEnumerable<X509Certificate2>? others = null) =>
+        WriteCertificate(
+            certificate,
+            certificate.HasPrivateKey ? CertificateEngine.ExportPrivateKeyPem(certificate) : null,
+            others ?? []);
+
+    /// <summary>Newest first. Folders that cannot be read are skipped.</summary>
+    public IReadOnlyList<StoredCertificate> ListCertificates() =>
+        Folders(CertificatesDirectory).Select(ReadCertificate).OfType<StoredCertificate>()
+            .OrderByDescending(c => c.Added).ThenByDescending(c => c.Id, StringComparer.Ordinal).ToList();
+
+    /// <summary>Deletes the certificate and, if held, its private key. This cannot be undone.</summary>
+    public void DeleteCertificate(string id) => DeleteFolder(CertificatesDirectory, id);
+
+    // ---- Files ------------------------------------------------------------
+
+    private StoredCertificate WriteCertificate(X509Certificate2 certificate, string? keyPem, IEnumerable<X509Certificate2> others)
+    {
+        var folder = NewFolder(CertificatesDirectory, CertificateInfo.DisplayName(certificate.SubjectName));
+        File.WriteAllText(Path.Combine(folder, CertificateFileName), certificate.ExportCertificatePem() + "\n");
+        if (keyPem is not null)
+            File.WriteAllText(Path.Combine(folder, KeyFile), keyPem);
+
+        var chain = OrderChain(certificate, others.ToList());
+        if (chain.Count > 0)
+            File.WriteAllText(Path.Combine(folder, ChainFile), CertificateFile.ToPem(chain));
+
+        return ReadCertificate(folder)!;
+    }
+
+    /// <summary>
+    /// Orders the other certificates as a chain: the one that signed the
+    /// certificate first, then the one that signed that, and so on. Anything
+    /// that is not part of the chain is left out.
+    /// </summary>
+    private static List<X509Certificate2> OrderChain(X509Certificate2 certificate, List<X509Certificate2> others)
+    {
+        var chain = new List<X509Certificate2>();
+        var current = certificate;
+        while (!CertificateInfo.IsSelfSigned(current))
+        {
+            var issuer = others.FirstOrDefault(c =>
+                !chain.Contains(c) && c.SubjectName.RawData.AsSpan().SequenceEqual(current.IssuerName.RawData));
+            if (issuer is null)
+                break;
+            chain.Add(issuer);
+            current = issuer;
+        }
+
+        return chain;
+    }
+
+    private PendingRequest? ReadPending(string folder)
+    {
+        try
+        {
+            var request = LoadRequest(File.ReadAllText(Path.Combine(folder, RequestFile)));
+            if (!File.Exists(Path.Combine(folder, KeyFile)))
+                return null;
+
+            return new PendingRequest(
+                Id: Path.GetFileName(folder),
+                Folder: folder,
+                Name: CertificateInfo.DisplayName(request.SubjectName),
+                Subject: request.SubjectName.Name,
+                Names: CertificateInfo.Names(request.CertificateExtensions),
+                KeyDescription: CertificateInfo.DescribeKey(request.PublicKey),
+                Created: CreatedTime(folder));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private StoredCertificate? ReadCertificate(string folder)
+    {
+        try
+        {
+            var certificates = CertificateFile.ReadCertificates(File.ReadAllBytes(Path.Combine(folder, CertificateFileName)));
+            var chainPath = Path.Combine(folder, ChainFile);
+            var chain = File.Exists(chainPath) ? CertificateFile.ReadCertificates(File.ReadAllBytes(chainPath)) : [];
+            try
+            {
+                var certificate = certificates[0];
+                return new StoredCertificate(
+                    Id: Path.GetFileName(folder),
+                    Folder: folder,
+                    Name: CertificateInfo.DisplayName(certificate.SubjectName),
+                    Subject: certificate.SubjectName.Name,
+                    Issuer: CertificateInfo.DisplayName(certificate.IssuerName),
+                    Names: CertificateInfo.Names(certificate.Extensions),
+                    KeyDescription: CertificateInfo.DescribeKey(certificate.PublicKey),
+                    NotBefore: new DateTimeOffset(certificate.NotBefore.ToUniversalTime()),
+                    NotAfter: new DateTimeOffset(certificate.NotAfter.ToUniversalTime()),
+                    SerialNumber: certificate.SerialNumber,
+                    Sha1Thumbprint: certificate.Thumbprint,
+                    Sha256Fingerprint: certificate.GetCertHashString(HashAlgorithmName.SHA256),
+                    HasPrivateKey: File.Exists(Path.Combine(folder, KeyFile)),
+                    IsAuthority: CertificateInfo.IsAuthority(certificate),
+                    IsSelfSigned: CertificateInfo.IsSelfSigned(certificate),
+                    ChainLength: chain.Count,
+                    Added: CreatedTime(folder));
+            }
+            finally
+            {
+                foreach (var c in certificates.Concat(chain))
+                    c.Dispose();
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or CertificateInputException)
+        {
+            return null;
+        }
+    }
+
+    private static CertificateRequest LoadRequest(string csrPem) =>
+        CertificateRequest.LoadSigningRequestPem(
+            csrPem, HashAlgorithmName.SHA256, CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
+
+    private static IEnumerable<string> Folders(string root) =>
+        Directory.Exists(root) ? Directory.EnumerateDirectories(root) : [];
+
+    private string NewFolder(string root, string name)
+    {
+        var stamp = _clock.GetUtcNow().UtcDateTime.ToString(IdTimeFormat, CultureInfo.InvariantCulture);
+        var id = $"{stamp}-{Slug(name)}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(2)).ToLowerInvariant()}";
+        var folder = Path.Combine(root, id);
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    /// <summary>A folder-name-safe version of the certificate's name.</summary>
+    private static string Slug(string name)
+    {
+        var cleaned = new string(name.ToLowerInvariant().Replace("*", "wildcard")
+            .Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' ? c : '-').ToArray()).Trim('-', '.');
+        if (cleaned.Length > 40)
+            cleaned = cleaned[..40].Trim('-', '.');
+        return cleaned.Length > 0 ? cleaned : "item";
+    }
+
+    private static DateTimeOffset CreatedTime(string folder)
+    {
+        var id = Path.GetFileName(folder);
+        return id.Length >= IdTimeFormat.Length && DateTime.TryParseExact(
+            id[..IdTimeFormat.Length], IdTimeFormat, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var stamp)
+            ? new DateTimeOffset(stamp, TimeSpan.Zero)
+            : new DateTimeOffset(Directory.GetCreationTimeUtc(folder), TimeSpan.Zero);
+    }
+
+    private static void DeleteFolder(string root, string id)
+    {
+        // The id is a folder name; never let it point anywhere else.
+        if (string.IsNullOrWhiteSpace(id) || id != Path.GetFileName(id) || id is "." or "..")
+            throw new ArgumentException("Not a valid item id.", nameof(id));
+
+        var folder = Path.Combine(root, id);
+        if (Directory.Exists(folder))
+            Directory.Delete(folder, recursive: true);
+    }
+}
