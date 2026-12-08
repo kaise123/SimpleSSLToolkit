@@ -18,9 +18,14 @@ public static class CertificateInspector
 {
     /// <param name="sent">The other certificates the server sent, in its order. Ownership passes to the result.</param>
     /// <param name="customRoots">Trust only these roots instead of the system's (for private authorities, and for tests).</param>
+    /// <param name="extraRoots">
+    /// Certificates the user vouches for, tried when the system's own roots do not lead to trust:
+    /// the authorities and self-signed certificates kept in My certificates.
+    /// </param>
     public static CertificateAssessment Assess(
         X509Certificate2 leaf, IReadOnlyList<X509Certificate2> sent, string checkedName,
-        X509Certificate2Collection? customRoots = null, ITrustedRoots? trustedRoots = null, TimeProvider? clock = null)
+        X509Certificate2Collection? customRoots = null, ITrustedRoots? trustedRoots = null, TimeProvider? clock = null,
+        X509Certificate2Collection? extraRoots = null)
     {
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         trustedRoots ??= customRoots is not null ? new RootSet(customRoots) : SystemTrustedRoots.Instance;
@@ -41,6 +46,19 @@ public static class CertificateInspector
 
         var (trusted, problem, notSent) = Trust(leaf, sent, customRoots, now, selfSigned, inDate: !expired && !notYet);
 
+        // Not trusted by this computer: perhaps it comes from an authority the user runs themselves.
+        string? through = null;
+        if (!trusted && problem is not null && customRoots is null && extraRoots is { Count: > 0 })
+        {
+            var (ownTrusted, _, ownNotSent) = Trust(leaf, sent, extraRoots, now, selfSigned, inDate: true);
+            if (ownTrusted)
+            {
+                (trusted, problem, notSent) = (true, null, ownNotSent);
+                through = extraRoots.FirstOrDefault(r => ChainEndsAt(leaf, sent, r)) is { } root ? CertificateInfo.DisplayName(root.SubjectName) : "a certificate kept in My certificates";
+                trustedRoots = new RootSet(extraRoots);
+            }
+        }
+
         var ordered = LibraryStore.OrderChain(leaf, [.. sent]);
         var inChain = sent.Where(ordered.Contains).ToList();
         using var rsa = leaf.GetRSAPublicKey();
@@ -57,6 +75,7 @@ public static class CertificateInspector
             SelfSigned = selfSigned,
             Trusted = trusted,
             TrustProblem = problem,
+            TrustedThrough = through,
             // A chain this computer could follow says exactly which certificate the server left out. Otherwise,
             // go by the names: the first issuer that was neither sent nor is a known root.
             MissingIssuer = selfSigned ? null : trusted ? notSent : ChainBuilder.MissingIssuer(leaf, sent, trustedRoots),
@@ -68,6 +87,23 @@ public static class CertificateInspector
             SignatureAlgorithm = leaf.SignatureAlgorithm.FriendlyName ?? leaf.SignatureAlgorithm.Value ?? "",
             WeakSignature = new[] { leaf }.Concat(ordered).Where(c => !CertificateInfo.IsSelfSigned(c)).Select(WeakHash).FirstOrDefault(h => h is not null),
         };
+    }
+
+    /// <summary>Whether following issuer names up from the certificate arrives at this root (or is this root).</summary>
+    private static bool ChainEndsAt(X509Certificate2 leaf, IReadOnlyList<X509Certificate2> sent, X509Certificate2 root)
+    {
+        var current = leaf;
+        for (var steps = 0; steps <= sent.Count + 1; steps++)
+        {
+            if (current.RawData.AsSpan().SequenceEqual(root.RawData) || current.IssuerName.RawData.AsSpan().SequenceEqual(root.SubjectName.RawData))
+                return true;
+            var next = sent.FirstOrDefault(s => s.SubjectName.RawData.AsSpan().SequenceEqual(current.IssuerName.RawData) && !ReferenceEquals(s, current));
+            if (next is null)
+                return false;
+            current = next;
+        }
+
+        return false;
     }
 
     private static string? WeakHash(X509Certificate2 certificate) => certificate.SignatureAlgorithm.Value switch

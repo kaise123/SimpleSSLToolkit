@@ -80,11 +80,16 @@ public sealed class TestEnvironment : IDisposable
             // Nor depend on which intermediates this machine happens to hold.
             KnownIntermediates = known ?? new FakeKnownCertificates(),
             TrustedRoots = trusted ?? SimpleSSLToolkit.Core.Formats.SystemTrustedRoots.Instance,
+            CheckRevocation = (_, _, _) => Task.FromResult(Revocation),
         };
         Main = new MainViewModel(Services, Interaction);
     }
 
     public string DataDirectory { get; }
+
+    /// <summary>What the certificate's authority "answers" when asked about revocation. Nothing goes online.</summary>
+    public SimpleSSLToolkit.Core.Checker.RevocationResult Revocation { get; set; } =
+        new(SimpleSSLToolkit.Core.Checker.RevocationState.Good, "The authority was asked just now and has not revoked this certificate.");
 
     /// <summary>Stands in for the Windows certificate store; null to act like a system without one.</summary>
     public FakeStore? Store { get; }

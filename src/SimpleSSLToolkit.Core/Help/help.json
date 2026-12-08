@@ -44,7 +44,7 @@
   "screen.checker": {
     "title": "Check a server",
     "summary": "Connect to a website or any other TLS service and see whether its certificate is installed correctly.",
-    "text": "Use this after installing a certificate, or whenever something that connects to a server complains about it. Enter the server's name or IP address and its port. The toolkit connects the way a visitor would, reads the certificate and the intermediate certificates the server sends, and asks which protocol versions and cipher suites it accepts. It works on any port and on services that are not websites: mail servers, FTP, LDAP directories, PostgreSQL and Remote Desktop are asked to start TLS in their own language first. Nothing is changed on the server and no login is attempted. This screen only goes online when you press Check server, and it talks only to the server you name.",
+    "text": "Use this after installing a certificate, or whenever something that connects to a server complains about it. Enter the server's name or IP address and its port. The toolkit connects the way a visitor would, reads the certificate and the intermediate certificates the server sends, and asks which protocol versions and cipher suites it accepts. It works on any port and on services that are not websites: mail servers, FTP, LDAP directories, PostgreSQL and Remote Desktop are asked to start TLS in their own language first. Nothing is changed on the server and no login is attempted. Where a name leads to several addresses, each one is looked at, so a server that was missed at renewal shows up. This screen only goes online when you press Check server, and it talks only to the server you name; asking the authority about revocation is a separate button.",
     "result": "A grade from A+ to F in the style of the public server tests, the certificate's names and expiry date, and a list of what is right and what needs fixing, each with a plain explanation."
   },
   "screen.winstore": {
@@ -506,7 +506,7 @@
   "checker.grade": {
     "title": "Grade",
     "text": "A single mark for the whole installation, following the well-known public server tests. It starts at A and each weakness puts a ceiling on it. A+ needs TLS 1.3, no warnings at all and, for websites, a long-lived Strict-Transport-Security header. B means something should be fixed: old protocol versions (TLS 1.0 or 1.1) still on, weak ciphers such as 3DES, no forward secrecy, or a missing intermediate certificate. C means outdated settings: SSL 3.0, RC4, or nothing newer than TLS 1.1. F means a serious weakness: SSL 2.0, cipher suites with no real protection, or a very small key. T means the certificate itself is not trusted, because it is for a different name, has expired, is self-signed or comes from an authority this computer does not know; the grade the rest would have earned is shown beside it.",
-    "when": "A grade of T is expected for a self-signed certificate or one from your own internal authority, unless that authority's root is installed as trusted on this computer.",
+    "when": "A self-signed certificate, or one from your own internal authority, is graded T unless that authority is installed as trusted on this computer or is kept in My certificates (see \"Count certificates in My certificates as trusted\" under More options).",
     "recommended": "Aim for A. Each finding that holds the grade down says so and explains the fix."
   },
   "checker.findings": {
@@ -538,5 +538,71 @@
     "text": "The smaller facts behind the result: who issued the certificate, its key and fingerprint, the key exchange the server uses, what an ordinary connection from this computer negotiates, and for websites the server software and whether it tells browsers to always use HTTPS (Strict-Transport-Security). The fingerprint is a unique value for the certificate, useful for confirming that two servers present the same one.",
     "when": "Look here when comparing two servers, or when a finding mentions something you want to see the exact value of.",
     "recommended": "Nothing to set; this part is for reference."
+  },
+  "checker.recent": {
+    "title": "Recent servers",
+    "text": "The last ten servers that were checked successfully, newest first. Choosing one fills in the address, port, service and server name exactly as they were, ready to check again. Nothing is checked until you press Check server. The list is kept in servers.json in the toolkit's data folder and holds only names and ports.",
+    "when": "Use it to re-check a server after changing something on it, without typing the address again.",
+    "recommended": "Pick from the list for servers you check often; for ones to keep an eye on, add them to the watch list instead."
+  },
+  "checker.trustOwn": {
+    "title": "Count certificates in My certificates as trusted",
+    "text": "A server using a certificate from your own authority, or a self-signed one, is unknown to this computer and would always be graded T. With this ticked, a chain that leads to an authority or self-signed certificate kept in My certificates counts as trusted, and the result says so. This computer's own list of trusted authorities is tried first and is not changed. It only affects what this check reports: other computers still need the authority installed before they will trust the server.",
+    "when": "Untick it to see the server exactly as a computer that has never heard of your authority would: the grade becomes T.",
+    "recommended": "Leave it ticked."
+  },
+  "checker.expected": {
+    "title": "Is my certificate in use?",
+    "text": "Opened from My certificates with \"Is a server using it?\". The next check compares the certificate the server presents with the one you chose, by fingerprint, and says plainly whether it is the same one. If the server still presents an older certificate, the new one has not been installed there, the service has not been restarted, or the name leads to a different machine. Where a name leads to several addresses, each one is compared.",
+    "when": "Use it straight after installing a renewed certificate, to confirm the server has really picked it up.",
+    "recommended": "Check every name and port the certificate is used on; a web server and a mail server on the same machine are configured separately."
+  },
+  "checker.addresses": {
+    "title": "Addresses the name leads to",
+    "text": "One name often leads to several servers: a pair behind a load balancer, or separate IPv4 and IPv6 addresses. The full check is run against the first address that answers. Each of the others is then given one ordinary connection, just to read its certificate, and the list shows whether it presents the same one. At most eight addresses are looked at. An address this computer cannot reach, typically IPv6 from a network that has none, is listed as not looked at and says nothing about the server.",
+    "when": "Look here after a renewal: a server that was missed shows up as presenting a different or expired certificate.",
+    "recommended": "Every address presenting the same certificate. To grade one particular machine, enter its IP address and put the name under \"Server name\"."
+  },
+  "checker.revocation": {
+    "title": "Ask whether it has been revoked",
+    "text": "An authority can cancel a certificate before it expires, for example when its key has leaked. This asks the authority, at the address written inside the certificate (OCSP, or its revocation list), whether that has happened. It is the one part of the check that contacts anything other than the server itself, which is why it has its own button. The request names the certificate being asked about and nothing else. A revoked certificate is graded T.",
+    "when": "Use it when a certificate that looks fine here is refused elsewhere, or after asking your provider to revoke one. Certificates from a private authority usually name nowhere to ask and cannot be checked.",
+    "recommended": "Not needed for a routine check."
+  },
+  "screen.watch": {
+    "title": "Watch list",
+    "summary": "Keep a list of servers and see at a glance which certificates are about to expire.",
+    "text": "Add the servers you are responsible for, then press Check all now. For each one the toolkit connects, reads the certificate and shows how long it has left, with anything needing attention at the top: unreachable servers, expired or untrusted certificates, a wrong name, a missing intermediate, or fewer than 30 days remaining. This is a quick look at the certificate only, one or two connections per server, so it gives no grade; use Full check for that. Nothing is contacted until you press a Check button. The list is kept in servers.json in the toolkit's data folder.",
+    "result": "One line per server saying whether its certificate is in order and when it expires, sorted so the ones to deal with come first."
+  },
+  "watch.address": {
+    "title": "Server to watch",
+    "text": "The name or IP address of a server to add to the list. A port can be attached, as in mail.example.com:587, or a whole address pasted. The well-known mail, FTP, LDAP, PostgreSQL and Remote Desktop ports are recognised and asked to start TLS in the right way.",
+    "when": "For a service on an unusual port that needs STARTTLS, or a server reached by IP address that needs a server name, check it once on Check a server and use \"Add to watch list\" there: that keeps those settings.",
+    "recommended": "The name people really use to reach the service."
+  },
+  "watch.port": {
+    "title": "Port",
+    "text": "The port the service listens on, from 1 to 65535. It is ignored when the address already has a port attached.",
+    "when": "Change it for anything that is not a website: 587 or 25 for mail sending, 993 for IMAP, 636 for LDAPS, 3389 for Remote Desktop and so on.",
+    "recommended": "443 for a website."
+  },
+  "watch.check": {
+    "title": "Check all now",
+    "text": "Connects to every server on the list, one after another, and reads its certificate. Only the certificate is looked at: its names, dates, trust and whether the intermediate is sent. That takes one or two connections per server and a second or two each; a server that is not there takes about seven seconds to give up on. Certificates kept in My certificates count as trusted, so servers using your own authority are not all shown as problems.",
+    "when": "Run it whenever you want the current picture, for example at the start of the week. The dates shown are from the last time it was run.",
+    "recommended": "Check all, then use Full check on anything marked PROBLEM or WARNING."
+  },
+  "watch.schedule": {
+    "title": "Checking on a schedule (command line)",
+    "text": "The toolkit can run the same check without its window, for the Windows Task Scheduler, cron or a monitoring script. \"SimpleSSLToolkit watch\" looks at every server on this list, prints one line for each, saves the results so this screen shows them, and ends with exit code 0 when all is well or 1 when any server needs attention. \"SimpleSSLToolkit check www.example.com\" runs the full check on one server and prints the report; add --min-grade A or --days 21 to make it fail below a grade or when the certificate has fewer days left, and --json for output a script can read. \"SimpleSSLToolkit help\" lists every option. Exit code 2 means the server could not be reached, 64 that the command was mistyped.",
+    "when": "Set up a scheduled task that runs \"SimpleSSLToolkit watch\" each morning and alerts you when the exit code is not 0. Add --days 14 to be warned later than the usual 30 days. On Windows, a command prompt does not wait for the toolkit because it is a window program; scripts and scheduled tasks do, and at a prompt \"start /wait SimpleSSLToolkit watch\" does.",
+    "recommended": "A daily scheduled \"watch\", from the same folder as the toolkit you use on screen so both share one list."
+  },
+  "library.check": {
+    "title": "Is a server using it?",
+    "text": "Opens Check a server with the certificate's name filled in and this certificate set as the one to look for. When you press Check server there, the result says whether the server presents exactly this certificate or a different one, compared by fingerprint.",
+    "when": "Use it after installing a new or renewed certificate, to confirm the server has picked it up and is not still serving the old one.",
+    "recommended": "Check each name and port the certificate was installed for."
   }
 }

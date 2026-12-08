@@ -19,6 +19,11 @@ public static class AppPaths
         var portable = Path.Combine(programDirectory, "Data");
         try
         {
+            // A copy installed by the Windows Package Manager lives in a folder that is replaced on
+            // every upgrade and removed on uninstall. Certificates and keys must not go with it.
+            if (programDirectory.Replace('/', '\\').Contains(@"\Microsoft\WinGet\", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Installed by a package manager.");
+
             Directory.CreateDirectory(portable);
             var probe = Path.Combine(portable, ".write-test-" + Guid.NewGuid().ToString("N"));
             File.WriteAllBytes(probe, []);

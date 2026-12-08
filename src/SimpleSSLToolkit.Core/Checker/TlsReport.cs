@@ -43,6 +43,12 @@ public sealed class CertificateAssessment : IDisposable
     /// <summary>This computer accepts the chain as leading to a root it trusts.</summary>
     public bool Trusted { get; init; }
 
+    /// <summary>
+    /// Set when the trust does not come from this computer but from a certificate the caller
+    /// vouched for (one kept in My certificates): the name of that certificate.
+    /// </summary>
+    public string? TrustedThrough { get; init; }
+
     /// <summary>Why not, in plain language, when not trusted for a reason other than the dates or the name.</summary>
     public string? TrustProblem { get; init; }
 
@@ -67,6 +73,48 @@ public sealed class CertificateAssessment : IDisposable
     }
 }
 
+/// <summary>One of the addresses a name leads to, and the certificate found there.</summary>
+public sealed class AddressResult
+{
+    public required string Address { get; init; }
+
+    /// <summary>This is the address the full check was run against.</summary>
+    public bool Checked { get; init; }
+
+    /// <summary>A TLS connection was made and a certificate read.</summary>
+    public bool Reached { get; init; }
+
+    /// <summary>Why not, when not reached.</summary>
+    public string? Problem { get; init; }
+
+    /// <summary>It presents exactly the certificate the checked address does.</summary>
+    public bool SameCertificate { get; init; }
+
+    public string? CertificateName { get; init; }
+    public DateTimeOffset? NotAfter { get; init; }
+    public bool Expired { get; init; }
+    public bool NameMatches { get; init; }
+
+    /// <summary>The certificate found there is one that software would refuse.</summary>
+    public bool Faulty => Reached && (Expired || !NameMatches);
+}
+
+public enum RevocationState
+{
+    /// <summary>The authority was asked and has no revocation on record.</summary>
+    Good,
+    Revoked,
+
+    /// <summary>The authority could not be reached or gave no answer.</summary>
+    Unknown,
+
+    /// <summary>The certificate names nowhere to ask.</summary>
+    NoInformation,
+}
+
+/// <param name="Message">The outcome in plain language, ready to show.</param>
+public sealed record RevocationResult(RevocationState State, string Message);
+
 /// <summary>The result of checking one server.</summary>
 public sealed class TlsReport : IDisposable
 {
@@ -78,6 +126,15 @@ public sealed class TlsReport : IDisposable
 
     /// <summary>Set when nothing could be learnt: the reason, ready to show.</summary>
     public string? Failure { get; set; }
+
+    /// <summary>Only the certificate was looked at: there are no protocol results and no grade.</summary>
+    public bool CertificateOnly { get; set; }
+
+    /// <summary>Every address the name leads to, the checked one first. One entry or none when there is only one.</summary>
+    public List<AddressResult> Addresses { get; } = [];
+
+    /// <summary>Set once the authority has been asked whether the certificate was revoked.</summary>
+    public RevocationResult? Revocation { get; set; }
 
     public List<ProtocolResult> Protocols { get; } = [];
 

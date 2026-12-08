@@ -368,7 +368,7 @@ public sealed class LocalTlsServer : IDisposable
 {
     private static readonly CertificateEngine Engine = new(new CryptoDefaults());
 
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly SslStreamCertificateContext _context;
     private readonly string? _preamble;
@@ -385,8 +385,10 @@ public sealed class LocalTlsServer : IDisposable
     /// <param name="name">The name the certificate is issued for.</param>
     /// <param name="sendIntermediate">False to make the most common installation mistake.</param>
     /// <param name="preamble">"smtp" to speak SMTP first and only start TLS when asked.</param>
-    public LocalTlsServer(string name = "localhost", bool sendIntermediate = true, string? preamble = null, bool selfSigned = false)
+    /// <param name="address">Where to listen: 127.0.0.1 unless told otherwise. Any 127.x.x.x address is this computer.</param>
+    public LocalTlsServer(string name = "localhost", bool sendIntermediate = true, string? preamble = null, bool selfSigned = false, IPAddress? address = null, int port = 0)
     {
+        _listener = new TcpListener(address ?? IPAddress.Loopback, port);
         var key = new KeySpec(KeyKind.Rsa, 2048);
         Root = Engine.CreateAuthority(new AuthorityDetails(new SubjectInfo("Checker Test Root")) { Key = key });
         Intermediate = Engine.CreateAuthority(new AuthorityDetails(new SubjectInfo(IntermediateName)) { Key = key, ValidDays = 1000 }, Root);

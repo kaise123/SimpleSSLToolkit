@@ -17,14 +17,19 @@
                     <TextBlock Text="{Binding VersionText}" FontSize="11" Opacity="0.6" />
                     <TextBlock Text="{Binding CreditText}" FontSize="11" Opacity="0.6" />
                 </StackPanel>
-                <ListBox ItemsSource="{Binding Pages}"
+                <!-- Pages under group headings. The headings are made unselectable in the code-behind. -->
+                <ListBox x:Name="Sidebar"
+                         ItemsSource="{Binding SidebarItems}"
                          SelectedItem="{Binding CurrentPage}"
                          Background="Transparent">
-                    <ListBox.ItemTemplate>
+                    <ListBox.DataTemplates>
+                        <DataTemplate x:DataType="vm:SidebarHeader">
+                            <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="Bold" Margin="0,10,0,0" />
+                        </DataTemplate>
                         <DataTemplate x:DataType="vm:PageViewModel">
                             <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Summary}" />
                         </DataTemplate>
-                    </ListBox.ItemTemplate>
+                    </ListBox.DataTemplates>
                 </ListBox>
             </DockPanel>
         </Border>

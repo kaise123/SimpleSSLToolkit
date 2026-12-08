@@ -1,0 +1,89 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.WatchView"
+             x:DataType="vm:WatchViewModel">
+    <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="20">
+        <c:ScreenHeader HelpId="screen.watch" />
+
+        <!-- Adding a server -->
+        <Grid ColumnDefinitions="*,16,130,16,Auto">
+            <c:Field Grid.Column="0" HelpId="watch.address">
+                <TextBox Text="{Binding Address}" PlaceholderText="Example: www.example.com or mail.example.com:587" />
+            </c:Field>
+            <c:Field Grid.Column="2" HelpId="watch.port">
+                <TextBox Text="{Binding Port}" MaxLength="5" />
+            </c:Field>
+            <Button Grid.Column="4" Content="Add to the list" Command="{Binding AddCommand}" VerticalAlignment="Bottom" IsEnabled="{Binding IsIdle}" />
+        </Grid>
+
+        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource ErrorTextBrush}" IsVisible="{Binding HasError}" />
+        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource SuccessTextBrush}" IsVisible="{Binding HasStatus}" />
+
+        <TextBlock IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" Opacity="0.85"
+                   Text="No servers are being watched yet. Add one above, or use &quot;Add to watch list&quot; after checking a server on the Check a server screen, which also keeps an unusual service or server name." />
+
+        <StackPanel Spacing="14" IsVisible="{Binding !IsEmpty}">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="accent" Content="Check all now" Command="{Binding CheckAllCommand}" IsEnabled="{Binding IsIdle}" />
+                <c:HelpTip HelpId="watch.check" />
+                <Button Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8" IsVisible="{Binding IsBusy}">
+                <ProgressBar IsIndeterminate="True" Width="320" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding Progress}" TextWrapping="Wrap" Opacity="0.8" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding Overview}" FontWeight="SemiBold" TextWrapping="Wrap" />
+
+            <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WatchItemViewModel">
+                        <Border Padding="16,12" Margin="0,0,0,10" CornerRadius="8" BorderThickness="1"
+                                BorderBrush="{DynamicResource SidebarBackgroundBrush}">
+                            <Grid ColumnDefinitions="84,*">
+                                <Panel Grid.Column="0" VerticalAlignment="Top" Margin="0,3,0,0">
+                                    <TextBlock Text="{Binding Mark}" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsBad}"
+                                               Foreground="{DynamicResource ErrorTextBrush}" />
+                                    <TextBlock Text="{Binding Mark}" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsWarning}"
+                                               Foreground="{DynamicResource WarningTextBrush}" />
+                                    <TextBlock Text="{Binding Mark}" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsInfo}" Opacity="0.7" />
+                                    <TextBlock Text="{Binding Mark}" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsGood}"
+                                               Foreground="{DynamicResource SuccessTextBrush}" />
+                                </Panel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <SelectableTextBlock Text="{Binding Label}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Footnote}" TextWrapping="Wrap" Opacity="0.7" FontSize="12" IsVisible="{Binding HasFootnote}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
+                                        <Button Content="Check now"
+                                                Command="{Binding $parent[ItemsControl].((vm:WatchViewModel)DataContext).CheckOneCommand}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding $parent[ItemsControl].((vm:WatchViewModel)DataContext).IsIdle}" />
+                                        <Button Content="Full check…"
+                                                Command="{Binding $parent[ItemsControl].((vm:WatchViewModel)DataContext).OpenCommand}"
+                                                CommandParameter="{Binding}"
+                                                IsVisible="{Binding $parent[ItemsControl].((vm:WatchViewModel)DataContext).CanOpenInChecker}" />
+                                        <Button Content="Remove"
+                                                Command="{Binding $parent[ItemsControl].((vm:WatchViewModel)DataContext).RemoveCommand}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding $parent[ItemsControl].((vm:WatchViewModel)DataContext).IsIdle}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="This list can also be checked on a schedule, without the window." Opacity="0.8" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <c:HelpTip HelpId="watch.schedule" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

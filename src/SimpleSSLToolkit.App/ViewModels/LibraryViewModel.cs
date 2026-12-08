@@ -77,7 +77,7 @@ public sealed class LibraryItemViewModel
 }
 
 /// <summary>The toolkit's own collection of certificates.</summary>
-public partial class LibraryViewModel(ToolkitServices services, IInteraction interaction, Action<string> navigate, Func<StoredCertificate, System.Threading.Tasks.Task>? export = null, Action<StoredCertificate>? install = null, TimeProvider? clock = null)
+public partial class LibraryViewModel(ToolkitServices services, IInteraction interaction, Action<string> navigate, Func<StoredCertificate, System.Threading.Tasks.Task>? export = null, Action<StoredCertificate>? install = null, TimeProvider? clock = null, Action<StoredCertificate>? checkServer = null)
     : PageViewModel("screen.library")
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -308,6 +308,17 @@ public partial class LibraryViewModel(ToolkitServices services, IInteraction int
     {
         if (Selected is { } item)
             install?.Invoke(item.Certificate);
+    }
+
+    /// <summary>Only where there is a server check to hand the certificate to.</summary>
+    public bool CanCheckServer => checkServer is not null;
+
+    /// <summary>Opens Check a server, set up to say whether a server is presenting this very certificate.</summary>
+    [RelayCommand]
+    private void CheckServer()
+    {
+        if (Selected is { } item)
+            checkServer?.Invoke(item.Certificate);
     }
 
     [RelayCommand]

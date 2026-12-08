@@ -29,6 +29,18 @@
     <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="20">
         <c:ScreenHeader HelpId="screen.checker" />
 
+        <!-- Shown while looking for one particular certificate from My certificates -->
+        <Border Padding="16,12" CornerRadius="8" Background="{DynamicResource SidebarBackgroundBrush}" IsVisible="{Binding HasExpected}">
+            <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Is my certificate in use?" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <c:HelpTip HelpId="checker.expected" />
+                </StackPanel>
+                <TextBlock Text="{Binding ExpectedText}" TextWrapping="Wrap" />
+                <Button Content="Stop looking for it" Command="{Binding StopComparingCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+        </Border>
+
         <Grid ColumnDefinitions="*,16,130">
             <c:Field Grid.Column="0" HelpId="checker.address">
                 <TextBox Text="{Binding Address}" PlaceholderText="Example: www.example.com or 192.0.2.10" />
@@ -38,7 +50,18 @@
             </c:Field>
         </Grid>
 
-        <Expander Header="More options (other services, checking by IP address, full cipher list)" HorizontalAlignment="Stretch">
+        <c:Field HelpId="checker.recent" IsVisible="{Binding HasRecent}">
+            <ComboBox ItemsSource="{Binding Recent}" SelectedItem="{Binding SelectedRecent}" MinWidth="420"
+                      PlaceholderText="Choose a server checked before">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RecentOption">
+                        <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </c:Field>
+
+        <Expander Header="More options (other services, checking by IP address, full cipher list, your own authorities)" HorizontalAlignment="Stretch">
             <StackPanel Spacing="20">
                 <c:Field HelpId="checker.service">
                     <ComboBox ItemsSource="{Binding ServiceOptions}" SelectedItem="{Binding SelectedService}" MinWidth="420">
@@ -56,6 +79,10 @@
 
                 <c:Field HelpId="checker.allCiphers">
                     <CheckBox IsChecked="{Binding ListAllCiphers}" Content="List every cipher suite the server accepts (slower)" />
+                </c:Field>
+
+                <c:Field HelpId="checker.trustOwn">
+                    <CheckBox IsChecked="{Binding TrustOwn}" Content="Count authorities and self-signed certificates kept in My certificates as trusted" />
                 </c:Field>
             </StackPanel>
         </Expander>
@@ -100,7 +127,11 @@
                 </Grid>
             </Border>
 
+            <ContentControl Content="{Binding Comparison}" ContentTemplate="{StaticResource CheckLineTemplate}" IsVisible="{Binding HasComparison}" />
+
             <WrapPanel>
+                <Button Content="Check again" Command="{Binding CheckAgainCommand}" IsEnabled="{Binding CanCheck}" Margin="0,0,12,8" />
+                <Button Content="Add to watch list" Command="{Binding WatchCommand}" IsVisible="{Binding CanWatch}" Margin="0,0,12,8" />
                 <Button Content="Copy report" Command="{Binding CopyReportCommand}" Margin="0,0,12,8" />
                 <Button Content="Save report…" Command="{Binding SaveReportCommand}" Margin="0,0,12,8" />
                 <Button Content="Open this certificate in Convert" Command="{Binding OpenInConvertCommand}" Margin="0,0,12,8">
@@ -112,6 +143,12 @@
                     </Button.IsVisible>
                 </Button>
             </WrapPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanAskRevocation}">
+                <Button Content="Ask whether it has been revoked" Command="{Binding AskRevocationCommand}" IsEnabled="{Binding !IsAskingRevocation}" />
+                <c:HelpTip HelpId="checker.revocation" />
+                <TextBlock Text="Asking the authority…" VerticalAlignment="Center" Opacity="0.75" IsVisible="{Binding IsAskingRevocation}" />
+            </StackPanel>
 
             <StackPanel Spacing="8">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -144,6 +181,14 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8" IsVisible="{Binding HasAddresses}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding AddressesTitle}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <c:HelpTip HelpId="checker.addresses" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Addresses}" ItemTemplate="{StaticResource CheckLineTemplate}" />
             </StackPanel>
 
             <StackPanel Spacing="8">

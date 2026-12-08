@@ -22,6 +22,27 @@ public sealed class TlsScanOptions
     /// <summary>Trust only these roots instead of the system's.</summary>
     public X509Certificate2Collection? CustomRoots { get; init; }
 
+    /// <summary>
+    /// Certificates the user vouches for (the authorities and self-signed certificates kept in
+    /// My certificates), accepted as trusted when this computer's own roots do not lead to trust.
+    /// </summary>
+    public X509Certificate2Collection? ExtraRoots { get; init; }
+
+    /// <summary>Look at the certificate and nothing else: two connections at most, and no grade.</summary>
+    public bool CertificateOnly { get; init; }
+
+    /// <summary>Also ask the authority whether the certificate has been revoked. Goes online beyond the server itself.</summary>
+    public bool CheckRevocation { get; init; }
+
+    /// <summary>Stands in for the revocation check in tests.</summary>
+    public Func<X509Certificate2, IReadOnlyList<X509Certificate2>, CancellationToken, Task<RevocationResult>>? Revocation { get; init; }
+
+    /// <summary>Looks a name up. Replaced in tests, which need a name with several addresses.</summary>
+    public Func<string, CancellationToken, Task<IPAddress[]>>? Resolver { get; init; }
+
+    /// <summary>When a name leads to several addresses, how many of them to look at.</summary>
+    public int MaxAddresses { get; init; } = 8;
+
     public ITrustedRoots? TrustedRoots { get; init; }
     public TimeProvider? Clock { get; init; }
 }
@@ -115,42 +136,94 @@ public sealed class TlsScanner
     /// </summary>
     private async Task<TcpClient> ConnectAsync(CancellationToken cancel)
     {
-        Exception? last = null;
+        if (_address is not { } address)
+            return await FirstContactAsync(cancel).ConfigureAwait(false);
+
+        SocketException? last = null;
         for (var attempt = 0; attempt < ConnectAttempts; attempt++)
         {
             // Short at first, so a lost attempt costs little; longer after, for servers that really are slow.
             var patience = TimeSpan.FromSeconds(Math.Min(_options.Timeout.TotalSeconds, 2 * (attempt + 1)));
-            foreach (var address in _address is not null ? [_address] : _addresses)
+            var (client, problem) = await TryConnectAsync(address, _target.Port, patience, cancel).ConfigureAwait(false);
+            if (client is not null)
+                return client;
+
+            last = problem;
+            if (IsFinal(problem))
+                break;
+        }
+
+        throw last ?? new SocketException((int)SocketError.TimedOut);
+    }
+
+    /// <summary>Nothing is gained by trying again: the answer was a clear no.</summary>
+    private static bool IsFinal(SocketException? problem) =>
+        problem?.SocketErrorCode is SocketError.ConnectionRefused or SocketError.NetworkUnreachable or SocketError.HostUnreachable;
+
+    /// <summary>One attempt at one address. Only stopping the whole check makes this throw.</summary>
+    private static async Task<(TcpClient? Client, SocketException? Problem)> TryConnectAsync(
+        IPAddress address, int port, TimeSpan patience, CancellationToken cancel)
+    {
+        var client = new TcpClient(address.AddressFamily) { NoDelay = true };
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(patience);
+        try
+        {
+            await client.ConnectAsync(address, port, limit.Token).ConfigureAwait(false);
+            return (client, null);
+        }
+        catch (SocketException e)
+        {
+            client.Dispose();
+            return (null, e);
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            client.Dispose();
+            return (null, new SocketException((int)SocketError.TimedOut));
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The very first connection. Every address the name leads to is tried at once and the first
+    /// to answer is the one the rest of the check uses, so an address that is down costs no time.
+    /// A server that is not there at all is given up on after two rounds, about seven seconds.
+    /// </summary>
+    private async Task<TcpClient> FirstContactAsync(CancellationToken cancel)
+    {
+        var addresses = _addresses.Take(Math.Max(1, _options.MaxAddresses)).ToList();
+        SocketException? last = null;
+        foreach (var seconds in (int[])[3, 4])
+        {
+            var patience = TimeSpan.FromSeconds(Math.Min(_options.Timeout.TotalSeconds, seconds));
+            var attempts = addresses.ToDictionary(a => TryConnectAsync(a, _target.Port, patience, cancel));
+            var allFinal = true;
+            while (attempts.Count > 0)
             {
-                var client = new TcpClient(address.AddressFamily) { NoDelay = true };
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                limit.CancelAfter(patience);
-                try
+                var done = await Task.WhenAny(attempts.Keys).ConfigureAwait(false);
+                var address = attempts[done];
+                attempts.Remove(done);
+                var (client, problem) = await done.ConfigureAwait(false);
+                if (client is null)
                 {
-                    await client.ConnectAsync(address, _target.Port, limit.Token).ConfigureAwait(false);
-                    _address = address;
-                    return client;
+                    last = problem;
+                    allFinal &= IsFinal(problem);
+                    continue;
                 }
-                catch (SocketException e)
-                {
-                    client.Dispose();
-                    last = e;
-                    if (e.SocketErrorCode == SocketError.ConnectionRefused && _address is not null)
-                        throw;
-                }
-                catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
-                {
-                    client.Dispose();
-                    last = new SocketException((int)SocketError.TimedOut);
-                }
-                catch
-                {
-                    client.Dispose();
-                    throw;
-                }
+
+                // The others are no longer wanted: close each as it finishes.
+                foreach (var other in attempts.Keys)
+                    _ = other.ContinueWith(static t => t.Result.Client?.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
+                _address = address;
+                return client;
             }
 
-            if (last is SocketException { SocketErrorCode: SocketError.ConnectionRefused or SocketError.NetworkUnreachable or SocketError.HostUnreachable })
+            if (allFinal)
                 break;
         }
 
@@ -223,7 +296,7 @@ public sealed class TlsScanner
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                 limit.CancelAfter(_options.Timeout);
-                _addresses = await Dns.GetHostAddressesAsync(_target.Host, limit.Token).ConfigureAwait(false);
+                _addresses = await (_options.Resolver ?? Dns.GetHostAddressesAsync)(_target.Host, limit.Token).ConfigureAwait(false);
             }
             catch (Exception e) when (e is SocketException or ArgumentException || (e is OperationCanceledException && !cancel.IsCancellationRequested))
             {
@@ -236,6 +309,8 @@ public sealed class TlsScanner
                 return;
             }
         }
+
+        _addresses = [.. _addresses.Distinct()];
 
         // TLS 1.2 first: nearly everything speaks it, and this answer also carries the certificates.
         _progress?.Report("Asking for TLS 1.2…");
@@ -250,60 +325,81 @@ public sealed class TlsScanner
         ServerReply? details = null;
         report.Protocols.Add(Judge(TlsWire.Tls12, first, ref details));
 
-        // One connection at a time from here on too: many at once look like an attack to some servers,
-        // and mail servers in particular limit how many one address may open.
-        _progress?.Report("Asking for TLS 1.3…");
-        var newest = await AskAsync(TlsWire.Tls13, CipherSuites.Tls13, full: false, cancel).ConfigureAwait(false);
-        ServerReply? ignored = null;
-        report.Protocols.Insert(0, Judge(TlsWire.Tls13, newest, ref ignored));
+        string NotTls() =>
+            $"Something answers at {_target.Host} on port {_target.Port}, but not with TLS.{(first.Reply.Refusal is { } refusal ? $" It {refusal}." : "")} " +
+            (_service == ServiceKind.Direct
+                ? "If this service only starts TLS after being asked (mail, FTP, LDAP, PostgreSQL, Remote Desktop), choose it under \"Service\"."
+                : "Check that the service chosen under \"Service\" is what really runs on this port.");
 
-        foreach (var version in (ushort[])[TlsWire.Tls11, TlsWire.Tls10, TlsWire.Ssl3])
+        List<X509Certificate2>? seen;
+        if (_options.CertificateOnly)
         {
-            _progress?.Report($"Asking for {TlsWire.VersionName(version)}…");
-            var probe = await AskAsync(version, BestFirst, full: details is null, cancel).ConfigureAwait(false);
-            report.Protocols.Add(Judge(version, probe, ref details));
+            // The certificates usually came with that first answer. A server that only speaks TLS 1.3
+            // keeps them encrypted, so there an ordinary connection has to fetch them.
+            report.CertificateOnly = true;
+            report.Protocols.Clear();
+            seen = details?.Certificates is { Count: > 0 } ? null : await ConnectNormallyAsync(report, cancel).ConfigureAwait(false);
+            if (details?.Certificates is not { Count: > 0 } && seen is not { Count: > 0 })
+            {
+                report.Failure = report.ClientProblem is { } why && first.Reply.Accepted
+                    ? $"{_target.Host} answers with TLS on port {_target.Port}, but its certificate could not be read: {why}"
+                    : NotTls();
+                return;
+            }
         }
-
-        _progress?.Report("Asking for SSL 2.0…");
-        var oldest = await AskAsync(TlsWire.Ssl2ClientHello(), full: false, cancel, ssl2: true).ConfigureAwait(false);
-        report.Protocols.Add(new ProtocolResult(Ssl2, "SSL 2.0", oldest.Reply?.Accepted, null, oldest.Trouble));
-
-        if (!report.Protocols.Any(p => p.Supported == true))
-        {
-            var why = first.Reply.Refusal is { } refusal ? $" It {refusal}." : "";
-            report.Failure = $"Something answers at {_target.Host} on port {_target.Port}, but not with TLS.{why} " +
-                             (_service == ServiceKind.Direct
-                                 ? "If this service only starts TLS after being asked (mail, FTP, LDAP, PostgreSQL, Remote Desktop), choose it under \"Service\"."
-                                 : "Check that the service chosen under \"Service\" is what really runs on this port.");
-            return;
-        }
-
-        _progress?.Report("Connecting the way an ordinary program would…");
-        var seen = await ConnectNormallyAsync(report, cancel).ConfigureAwait(false);
-
-        // A real connection is the best evidence there is: it outranks a hand-written question the server would not answer.
-        if (_agreed is { } agreed && report.Protocols.FindIndex(p => p.Id == agreed.Version) is >= 0 and var at && report.Protocols[at].Supported != true)
-            report.Protocols[at] = report.Protocols[at] with { Supported = true, Preferred = CipherSuites.Get(agreed.Cipher), Note = null };
-
-        var legacy = report.Protocols.Where(p => p.Supported == true && p.Id is >= TlsWire.Ssl3 and <= TlsWire.Tls12).Select(p => p.Id).ToList();
-        if (details is not null)
-        {
-            report.DhBits = details.DhBits;
-            report.Curve = details.Curve;
-            report.Compression = details.Compression;
-            report.SecureRenegotiation = details.SecureRenegotiation;
-            report.StaplingOffered = details.StaplingAcknowledged;
-        }
-
-        if (_options.ListAllCiphers)
-            await ListEverythingAsync(report, cancel).ConfigureAwait(false);
         else
-            await FindWeakAsync(report, legacy, cancel).ConfigureAwait(false);
+        {
+            // One connection at a time from here on too: many at once look like an attack to some servers,
+            // and mail servers in particular limit how many one address may open.
+            _progress?.Report("Asking for TLS 1.3…");
+            var newest = await AskAsync(TlsWire.Tls13, CipherSuites.Tls13, full: false, cancel).ConfigureAwait(false);
+            ServerReply? ignored = null;
+            report.Protocols.Insert(0, Judge(TlsWire.Tls13, newest, ref ignored));
 
-        if (legacy.Count > 0)
-            await AskAboutKeyExchangeAsync(report, legacy[0], cancel).ConfigureAwait(false);
-        else
-            report.HasAead = true;
+            foreach (var version in (ushort[])[TlsWire.Tls11, TlsWire.Tls10, TlsWire.Ssl3])
+            {
+                _progress?.Report($"Asking for {TlsWire.VersionName(version)}…");
+                var probe = await AskAsync(version, BestFirst, full: details is null, cancel).ConfigureAwait(false);
+                report.Protocols.Add(Judge(version, probe, ref details));
+            }
+
+            _progress?.Report("Asking for SSL 2.0…");
+            var oldest = await AskAsync(TlsWire.Ssl2ClientHello(), full: false, cancel, ssl2: true).ConfigureAwait(false);
+            report.Protocols.Add(new ProtocolResult(Ssl2, "SSL 2.0", oldest.Reply?.Accepted, null, oldest.Trouble));
+
+            if (!report.Protocols.Any(p => p.Supported == true))
+            {
+                report.Failure = NotTls();
+                return;
+            }
+
+            _progress?.Report("Connecting the way an ordinary program would…");
+            seen = await ConnectNormallyAsync(report, cancel).ConfigureAwait(false);
+
+            // A real connection is the best evidence there is: it outranks a hand-written question the server would not answer.
+            if (_agreed is { } agreed && report.Protocols.FindIndex(p => p.Id == agreed.Version) is >= 0 and var at && report.Protocols[at].Supported != true)
+                report.Protocols[at] = report.Protocols[at] with { Supported = true, Preferred = CipherSuites.Get(agreed.Cipher), Note = null };
+
+            var legacy = report.Protocols.Where(p => p.Supported == true && p.Id is >= TlsWire.Ssl3 and <= TlsWire.Tls12).Select(p => p.Id).ToList();
+            if (details is not null)
+            {
+                report.DhBits = details.DhBits;
+                report.Curve = details.Curve;
+                report.Compression = details.Compression;
+                report.SecureRenegotiation = details.SecureRenegotiation;
+                report.StaplingOffered = details.StaplingAcknowledged;
+            }
+
+            if (_options.ListAllCiphers)
+                await ListEverythingAsync(report, cancel).ConfigureAwait(false);
+            else
+                await FindWeakAsync(report, legacy, cancel).ConfigureAwait(false);
+
+            if (legacy.Count > 0)
+                await AskAboutKeyExchangeAsync(report, legacy[0], cancel).ConfigureAwait(false);
+            else
+                report.HasAead = true;
+        }
 
         _progress?.Report("Checking the certificate…");
         var certificates = Load(details?.Certificates) ?? seen;
@@ -316,8 +412,122 @@ public sealed class TlsScanner
         if (certificates is { Count: > 0 })
         {
             report.Certificate = CertificateInspector.Assess(
-                certificates[0], [.. certificates.Skip(1)], _target.CheckedName, _options.CustomRoots, _options.TrustedRoots, _options.Clock);
+                certificates[0], [.. certificates.Skip(1)], _target.CheckedName, _options.CustomRoots, _options.TrustedRoots, _options.Clock, _options.ExtraRoots);
         }
+
+        if (_addresses.Length > 1 && report.Certificate is not null)
+        {
+            _progress?.Report($"Looking at the other addresses {_target.Host} leads to…");
+            await LookAtOtherAddressesAsync(report, cancel).ConfigureAwait(false);
+        }
+
+        if (_options.CheckRevocation && report.Certificate is { } assessed)
+        {
+            _progress?.Report("Asking the authority whether the certificate has been revoked…");
+            var ask = _options.Revocation ?? RevocationCheck.CheckAsync;
+            report.Revocation = await ask(assessed.Leaf, assessed.Sent, cancel).ConfigureAwait(false);
+        }
+    }
+
+    // ---- The other addresses -----------------------------------------------------
+
+    /// <summary>
+    /// A name can lead to several servers, and one of them is easily missed when a certificate
+    /// is renewed. Each other address gets one ordinary connection, just to see its certificate.
+    /// </summary>
+    private async Task LookAtOtherAddressesAsync(TlsReport report, CancellationToken cancel)
+    {
+        var leaf = report.Certificate!.Leaf;
+        report.Addresses.Add(new AddressResult
+        {
+            Address = _address!.ToString(),
+            Checked = true,
+            Reached = true,
+            SameCertificate = true,
+            CertificateName = Certificates.CertificateInfo.DisplayName(leaf.SubjectName),
+            NotAfter = new DateTimeOffset(leaf.NotAfter.ToUniversalTime()),
+            Expired = report.Certificate.Expired,
+            NameMatches = report.Certificate.NameMatches,
+        });
+
+        var others = _addresses.Where(a => !a.Equals(_address)).Take(Math.Max(0, _options.MaxAddresses - 1)).ToList();
+        // Different machines, so asking them all at once is no burden on any one of them.
+        report.Addresses.AddRange(await Task.WhenAll(others.Select(a => LookAtAsync(a, leaf, cancel))).ConfigureAwait(false));
+    }
+
+    private async Task<AddressResult> LookAtAsync(IPAddress address, X509Certificate2 expected, CancellationToken cancel)
+    {
+        var patience = TimeSpan.FromSeconds(Math.Min(_options.Timeout.TotalSeconds, 5));
+        var (client, problem) = await TryConnectAsync(address, _target.Port, patience, cancel).ConfigureAwait(false);
+        if (client is null)
+        {
+            return new AddressResult
+            {
+                Address = address.ToString(),
+                Problem = problem?.SocketErrorCode switch
+                {
+                    SocketError.ConnectionRefused => "It refused the connection.",
+                    SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.AddressFamilyNotSupported =>
+                        address.AddressFamily == AddressFamily.InterNetworkV6
+                            ? "This computer cannot reach it: it has no IPv6 connection. That says nothing about the server."
+                            : "This computer has no route to it.",
+                    _ => "It did not answer.",
+                },
+            };
+        }
+
+        byte[]? raw = null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(_options.Timeout);
+        try
+        {
+            using var _ = client;
+            var plain = client.GetStream();
+            await StartTls.PrepareAsync(plain, _service, limit.Token).ConfigureAwait(false);
+            await using var secure = new SslStream(plain, leaveInnerStreamOpen: false);
+            await secure.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = _serverName ?? _target.Host,
+                CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+                {
+                    raw ??= certificate?.GetRawCertData();
+                    return true;
+                },
+            }, limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+        }
+        catch (Exception e) when (e is AuthenticationException or IOException or SocketException or ServiceException or CryptographicException or System.ComponentModel.Win32Exception)
+        {
+        }
+
+        if (raw is null)
+            return new AddressResult { Address = address.ToString(), Problem = "It answered, but no TLS connection could be made to read its certificate." };
+
+        using var found = X509CertificateLoader.LoadCertificate(raw);
+        var now = (_options.Clock ?? TimeProvider.System).GetUtcNow();
+        bool matches;
+        try
+        {
+            matches = found.MatchesHostname(_target.CheckedName);
+        }
+        catch (Exception e) when (e is ArgumentException or CryptographicException)
+        {
+            matches = false;
+        }
+
+        return new AddressResult
+        {
+            Address = address.ToString(),
+            Reached = true,
+            SameCertificate = raw.AsSpan().SequenceEqual(expected.RawData),
+            CertificateName = Certificates.CertificateInfo.DisplayName(found.SubjectName),
+            NotAfter = new DateTimeOffset(found.NotAfter.ToUniversalTime()),
+            Expired = now >= new DateTimeOffset(found.NotAfter.ToUniversalTime()),
+            NameMatches = matches,
+        };
     }
 
     /// <summary>A version counts as supported only when the server answers with exactly that version.</summary>

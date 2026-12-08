@@ -22,6 +22,39 @@ public sealed class ToolkitServices
         Engine = new CertificateEngine(Defaults);
         SystemStore = systemStore;
         Library = new LibraryStore(dataDirectory, systemStore: systemStore);
+        Servers = new SimpleSSLToolkit.Core.Checker.ServerList(dataDirectory);
+    }
+
+    // ---- Checking servers ---------------------------------------------------
+
+    /// <summary>The watch list and the servers checked lately.</summary>
+    public SimpleSSLToolkit.Core.Checker.ServerList Servers { get; }
+
+    /// <summary>Asks a certificate's authority whether it has been revoked. Replaced in tests, which stay offline.</summary>
+    public System.Func<System.Security.Cryptography.X509Certificates.X509Certificate2,
+        IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2>,
+        System.Threading.CancellationToken,
+        System.Threading.Tasks.Task<SimpleSSLToolkit.Core.Checker.RevocationResult>> CheckRevocation { get; init; } =
+        SimpleSSLToolkit.Core.Checker.RevocationCheck.CheckAsync;
+
+    /// <summary>
+    /// The self-signed certificates kept in My certificates: the user's own authorities and
+    /// self-signed certificates, which a server check may count as trusted. The caller disposes them.
+    /// </summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2Collection OwnRoots() => OwnRoots(Library);
+
+    public static System.Security.Cryptography.X509Certificates.X509Certificate2Collection OwnRoots(LibraryStore library)
+    {
+        var roots = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
+        foreach (var one in library.KnownCertificates())
+        {
+            if (CertificateInfo.IsSelfSigned(one) && !System.Linq.Enumerable.Any(roots, r => System.MemoryExtensions.SequenceEqual<byte>(r.RawData, one.RawData)))
+                roots.Add(one);
+            else
+                one.Dispose();
+        }
+
+        return roots;
     }
 
     public string DataDirectory { get; }

@@ -15,11 +15,10 @@ public static class TlsGrader
     public static void Grade(TlsReport report)
     {
         report.Findings.Clear();
-        if (report.Failure is not null || !report.Protocols.Any(p => p.Supported == true))
-        {
-            report.Grade = "";
+        report.Grade = "";
+        report.GradeIgnoringTrust = null;
+        if (report.Failure is not null || (!report.CertificateOnly && !report.Protocols.Any(p => p.Supported == true)))
             return;
-        }
 
         var findings = report.Findings;
         var ceiling = 1; // A
@@ -29,7 +28,7 @@ public static class TlsGrader
         void Cap(string grade, string title, string detail)
         {
             ceiling = Math.Max(ceiling, Array.IndexOf(Order, grade));
-            Add(grade == "F" ? Severity.Bad : Severity.Warning, title, $"{detail} This limits the grade to {grade}.");
+            Add(grade == "F" ? Severity.Bad : Severity.Warning, title, report.CertificateOnly ? detail : $"{detail} This limits the grade to {grade}.");
         }
 
         // ---- The certificate ---------------------------------------------------
@@ -65,7 +64,11 @@ public static class TlsGrader
             else
                 Add(Severity.Good, "The certificate is in date", $"Valid until {certificate.Leaf.NotAfter:d MMMM yyyy}, {certificate.DaysLeft} days from now.");
 
-            if (certificate.Trusted)
+            if (certificate.TrustedThrough is { } own)
+                Add(Severity.Good, "The certificate is trusted through My certificates",
+                    $"This computer does not know its authority, but its chain leads to \"{own}\", which is kept in My certificates. " +
+                    "Only devices on which that certificate has been installed as trusted will accept this server; to everything else it is unknown.");
+            else if (certificate.Trusted)
                 Add(Severity.Good, "The certificate is trusted", "Its chain leads to a root authority this computer trusts.");
             else if (certificate.TrustProblem is { } problem)
             {
@@ -78,7 +81,7 @@ public static class TlsGrader
                     $"The certificate of \"{missing}\" is not sent with the server's own. Browsers that have met that authority before cope, " +
                     "but many phones, programs and other servers will refuse the connection. Install the intermediate (CA bundle) on the server: " +
                     "open the certificate in Convert, use \"Find automatically\", and export it again for your server.");
-            else if (!certificate.SelfSigned)
+            else if (!certificate.SelfSigned && (certificate.Trusted || certificate.TrustProblem is null))
                 Add(Severity.Good, "The chain is complete", certificate.Sent.Count == 0
                     ? "The certificate was issued directly by a trusted root, so nothing more needs to be sent."
                     : "The server sends every intermediate certificate needed to reach a trusted root.");
@@ -103,6 +106,73 @@ public static class TlsGrader
         else
         {
             Add(Severity.Warning, "The certificate could not be read", "The server answered, but its certificate could not be retrieved, so only the protocol settings were judged.");
+        }
+
+        // ---- Revocation, when it was asked about ---------------------------------
+        switch (report.Revocation)
+        {
+            case { State: RevocationState.Revoked } revoked:
+                trustProblems++;
+                Add(Severity.Bad, "The certificate has been revoked", revoked.Message);
+                break;
+            case { State: RevocationState.Good } fine:
+                Add(Severity.Good, "The certificate has not been revoked", fine.Message);
+                break;
+            case { State: RevocationState.Unknown } unknown:
+                Add(Severity.Info, "Whether the certificate has been revoked is not known", unknown.Message);
+                break;
+            case { } none:
+                Add(Severity.Info, "Revocation cannot be checked for this certificate", none.Message);
+                break;
+        }
+
+        // ---- The other addresses the name leads to ------------------------------
+        if (report.Addresses.Count > 1)
+        {
+            var others = report.Addresses.Where(a => !a.Checked).ToList();
+            var graded = report.Addresses.First(a => a.Checked).Address;
+            var faulty = others.Where(a => a.Faulty).ToList();
+            var different = others.Where(a => a.Reached && !a.SameCertificate && !a.Faulty).ToList();
+            var silent = others.Where(a => !a.Reached).ToList();
+            string List(IEnumerable<AddressResult> some) => string.Join(", ", some.Select(a => a.Address));
+
+            if (faulty.Count > 0)
+                Add(Severity.Warning, faulty.Count == 1 ? "Another address serves a faulty certificate" : "Other addresses serve a faulty certificate",
+                    $"\"{report.Target.Host}\" leads to {report.Addresses.Count} addresses, and {List(faulty)} " +
+                    $"{(faulty.Count == 1 ? "presents a certificate that has" : "present certificates that have")} expired or " +
+                    $"{(faulty.Count == 1 ? "does" : "do")} not cover this name. Visitors who are sent there get a warning. " +
+                    "The details are under \"Addresses\"; install the current certificate on every server behind the name.");
+            if (different.Count > 0)
+                Add(Severity.Info, "Not every address serves the same certificate",
+                    $"{List(different)} {(different.Count == 1 ? "presents" : "present")} a different, valid certificate from the one checked here. " +
+                    "That is normal while a renewal is being rolled out, or where several providers serve the name. Otherwise a server has been missed.");
+            if (silent.Count > 0)
+                Add(Severity.Info, silent.Count == 1 ? "One address could not be looked at" : $"{silent.Count} addresses could not be looked at",
+                    $"{List(silent)}: see \"Addresses\" for why. Only {graded} was graded.");
+            if (faulty.Count + different.Count + silent.Count == 0)
+                Add(Severity.Good, $"All {report.Addresses.Count} addresses serve this certificate",
+                    $"\"{report.Target.Host}\" leads to {report.Addresses.Count} addresses and each presents the same certificate."
+                    + (report.CertificateOnly ? "" : $" The protocol and cipher checks were run against {graded} only."));
+        }
+
+        void Finish(string grade)
+        {
+            if (trustProblems > 0)
+                (report.Grade, report.GradeIgnoringTrust) = ("T", grade.Length == 0 ? null : grade);
+            else
+                report.Grade = grade;
+
+            // Worst first, so the things to act on lead.
+            var sorted = findings.OrderByDescending(f => f.Severity).ToList();
+            findings.Clear();
+            findings.AddRange(sorted);
+        }
+
+        if (report.CertificateOnly)
+        {
+            // Only the certificate was looked at, so there is nothing to grade: T still marks one that is not trusted.
+            Finish("");
+            return;
         }
 
         // ---- Protocol versions ---------------------------------------------------
@@ -190,21 +260,7 @@ public static class TlsGrader
         if (grade == "A" && Has(TlsWire.Tls13) && !findings.Any(f => f.Severity is Severity.Warning or Severity.Bad) && (!report.IsHttp || longHsts))
             grade = "A+";
 
-        if (trustProblems > 0)
-        {
-            report.Grade = "T";
-            report.GradeIgnoringTrust = grade;
-        }
-        else
-        {
-            report.Grade = grade;
-            report.GradeIgnoringTrust = null;
-        }
-
-        // Worst first, so the things to act on lead.
-        var sorted = findings.OrderByDescending(f => f.Severity).ToList();
-        findings.Clear();
-        findings.AddRange(sorted);
+        Finish(grade);
     }
 
     private static string Names(IEnumerable<(CipherSuite Suite, string Protocol)> suites)

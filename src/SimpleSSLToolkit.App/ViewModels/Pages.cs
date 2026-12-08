@@ -15,10 +15,13 @@ using SimpleSSLToolkit.Core.Updates;
 namespace SimpleSSLToolkit.App.ViewModels;
 
 /// <summary>The task picker shown on start.</summary>
-public partial class HomeViewModel(IReadOnlyList<PageViewModel> tasks, Action<PageViewModel> navigate)
+public partial class HomeViewModel(IReadOnlyList<PageViewModel> tasks, Action<PageViewModel> navigate, IReadOnlyList<TaskGroup>? groups = null)
     : PageViewModel("screen.home")
 {
     public IReadOnlyList<PageViewModel> Tasks { get; } = tasks;
+
+    /// <summary>The same tasks under their headings.</summary>
+    public IReadOnlyList<TaskGroup> Groups { get; } = groups ?? [new TaskGroup("", tasks)];
 
     [RelayCommand]
     private void Open(PageViewModel page) => navigate(page);

@@ -17,7 +17,9 @@ public static class TlsReportText
         "B" => "It works, but there are weaknesses worth fixing. They are listed first below.",
         "C" => "Poor. The server relies on outdated settings that current software is dropping.",
         "F" => "Fail. There is a serious weakness that puts connections at risk.",
+        "T" when report.GradeIgnoringTrust is null => "Not trusted. There is a problem with the certificate, so software connecting to this server will warn or refuse.",
         "T" => $"Not trusted. There is a problem with the certificate, so software connecting to this server will warn or refuse. Apart from that the grade would be {report.GradeIgnoringTrust}.",
+        "" when report.CertificateOnly => "Only the certificate was looked at, so there is no grade. What was found is listed below.",
         _ => "No grade could be given.",
     };
 
@@ -87,6 +89,30 @@ public static class TlsReportText
         return lines;
     }
 
+    /// <summary>One line per address the name leads to, the checked one first. Empty when there is only one.</summary>
+    public static IReadOnlyList<(Severity Severity, string Title, string Detail)> AddressLines(TlsReport report)
+    {
+        var lines = new List<(Severity, string, string)>();
+        if (report.Addresses.Count < 2)
+            return lines;
+
+        foreach (var one in report.Addresses)
+        {
+            var until = one.NotAfter is { } date ? $", valid until {date.ToLocalTime():d MMMM yyyy}" : "";
+            lines.Add(one switch
+            {
+                { Checked: true } => (Severity.Good, one.Address, "The address this check was run against."),
+                { Reached: false } => (Severity.Info, one.Address, one.Problem ?? "It could not be looked at."),
+                { Expired: true } => (Severity.Bad, one.Address, $"Presents an expired certificate: {one.CertificateName}{until}."),
+                { NameMatches: false } => (Severity.Bad, one.Address, $"Presents a certificate that does not cover this name: {one.CertificateName}{until}."),
+                { SameCertificate: false } => (Severity.Info, one.Address, $"Presents a different certificate: {one.CertificateName}{until}."),
+                _ => (Severity.Good, one.Address, "Presents the same certificate."),
+            });
+        }
+
+        return lines;
+    }
+
     /// <summary>The smaller facts: label and value.</summary>
     public static IReadOnlyList<(string Label, string Value)> Details(TlsReport report)
     {
@@ -116,11 +142,13 @@ public static class TlsReportText
             }.Where(p => p is not null))));
         }
 
+        if (report.Revocation is { } revocation)
+            facts.Add(("Revocation", revocation.Message));
         if (report.ClientProtocol is not null)
             facts.Add(("This computer connects with", $"{report.ClientProtocol}, {report.ClientCipher}"));
-        if (report.SecureRenegotiation is { } renegotiation && report.Protocols.Any(p => p.Supported == true && p.Id <= TlsWire.Tls12))
+        if (report.SecureRenegotiation is { } renegotiation && !report.CertificateOnly && report.Protocols.Any(p => p.Supported == true && p.Id <= TlsWire.Tls12))
             facts.Add(("Secure renegotiation", renegotiation ? "Supported" : "Not supported"));
-        if (report.StaplingOffered is { } stapling)
+        if (report.StaplingOffered is { } stapling && !report.CertificateOnly)
             facts.Add(("Stapled revocation answer (OCSP)", stapling ? "Yes" : "No"));
         if (report.IsHttp)
         {
@@ -156,7 +184,8 @@ public static class TlsReportText
         }
 
         Line();
-        Line($"Grade: {report.Grade}");
+        if (report.Grade.Length > 0)
+            Line($"Grade: {report.Grade}");
         Line(GradeMeaning(report));
 
         Heading("Findings");
@@ -166,9 +195,12 @@ public static class TlsReportText
             Line($"    {finding.Detail}");
         }
 
-        Heading("Protocol versions");
-        foreach (var protocol in report.Protocols)
-            Line($"{protocol.Name,-8} {ProtocolStatus(protocol),-20} {ProtocolDetail(protocol)}".TrimEnd());
+        if (report.Protocols.Count > 0)
+        {
+            Heading("Protocol versions");
+            foreach (var protocol in report.Protocols)
+                Line($"{protocol.Name,-8} {ProtocolStatus(protocol),-20} {ProtocolDetail(protocol)}".TrimEnd());
+        }
 
         if (report.AllCiphers.Count > 0)
         {
@@ -204,11 +236,79 @@ public static class TlsReportText
             }
         }
 
+        if (AddressLines(report) is { Count: > 0 } addresses)
+        {
+            Heading($"Addresses {report.Target.Host} leads to");
+            foreach (var (severity, address, detail) in addresses)
+                Line($"[{Mark(severity)}] {address}: {detail}");
+        }
+
         Heading("Details");
         foreach (var (label, value) in Details(report))
             Line($"{label}: {value}");
 
         return text.ToString();
+    }
+
+    /// <summary>The main points as JSON, for scripts: one object, stable field names.</summary>
+    public static string Json(TlsReport report)
+    {
+        using var buffer = new MemoryStream();
+        using (var json = new System.Text.Json.Utf8JsonWriter(buffer, new System.Text.Json.JsonWriterOptions { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            json.WriteStartObject();
+            json.WriteString("host", report.Target.Host);
+            json.WriteNumber("port", report.Target.Port);
+            json.WriteString("checkedName", report.Target.CheckedName);
+            json.WriteString("address", report.Address);
+            json.WriteString("service", report.Service.ToString());
+            json.WriteString("checkedAt", report.CheckedAt.ToString("o", CultureInfo.InvariantCulture));
+            if (report.Failure is { } failure)
+                json.WriteString("failure", failure);
+            else
+            {
+                json.WriteString("grade", report.Grade);
+                if (report.GradeIgnoringTrust is { } other)
+                    json.WriteString("gradeIgnoringTrust", other);
+                if (report.Certificate is { } certificate)
+                {
+                    json.WriteStartObject("certificate");
+                    json.WriteString("name", CertificateInfo.DisplayName(certificate.Leaf.SubjectName));
+                    json.WriteString("issuer", CertificateInfo.DisplayName(certificate.Leaf.IssuerName));
+                    json.WriteString("notAfter", new DateTimeOffset(certificate.Leaf.NotAfter.ToUniversalTime()).ToString("o", CultureInfo.InvariantCulture));
+                    json.WriteNumber("daysLeft", certificate.DaysLeft);
+                    json.WriteBoolean("nameMatches", certificate.NameMatches);
+                    json.WriteBoolean("trusted", certificate.Trusted);
+                    json.WriteBoolean("chainComplete", certificate.MissingIssuer is null);
+                    json.WriteString("sha256", Convert.ToHexString(SHA256.HashData(certificate.Leaf.RawData)));
+                    json.WriteEndObject();
+                }
+
+                if (report.Revocation is { } revocation)
+                    json.WriteString("revocation", revocation.State.ToString());
+
+                json.WriteStartArray("protocols");
+                foreach (var protocol in report.Protocols.Where(p => p.Supported == true))
+                    json.WriteStringValue(protocol.Name);
+                json.WriteEndArray();
+
+                json.WriteStartArray("findings");
+                foreach (var finding in report.Findings)
+                {
+                    json.WriteStartObject();
+                    json.WriteString("severity", Mark(finding.Severity));
+                    json.WriteString("title", finding.Title);
+                    json.WriteString("detail", finding.Detail);
+                    json.WriteEndObject();
+                }
+
+                json.WriteEndArray();
+            }
+
+            json.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
     /// <summary>The certificates the server sent as one PEM file, ready to open elsewhere in the toolkit.</summary>

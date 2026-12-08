@@ -13,6 +13,7 @@ namespace SimpleSSLToolkit.Core;
     WriteIndented = true)]
 [JsonSerializable(typeof(Dictionary<string, HelpEntry>))]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(SimpleSSLToolkit.Core.Checker.ServerListFile))]
 [JsonSerializable(typeof(CryptoDefaults))]
 [JsonSerializable(typeof(SimpleSSLToolkit.Core.Platform.SystemKeyReference))]
 internal sealed partial class CoreJsonContext : JsonSerializerContext;

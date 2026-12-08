@@ -6,7 +6,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>SimpleSSLToolkit</AssemblyName>
     <RootNamespace>SimpleSSLToolkit.App</RootNamespace>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Product>Simple SSL Toolkit</Product>
     <AssemblyTitle>Simple SSL Toolkit</AssemblyTitle>
