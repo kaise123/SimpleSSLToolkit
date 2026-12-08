@@ -18,6 +18,8 @@ public partial class RequestViewModel(ToolkitServices services, IInteraction int
 {
     public CertificateFormViewModel Form { get; } = new(services.Defaults);
 
+    public override void OnShown() => Form.ApplyDefaults();
+
     public System.Collections.Generic.IReadOnlyList<KeyLocationOption> KeyLocations { get; } =
     [
         new(null, "In the toolkit"),

@@ -43,17 +43,28 @@ public sealed class FakeInteraction : IInteraction
     }
 
     public void OpenFolder(string path) => OpenedFolders.Add(path);
+
+    public List<string> OpenedLinks { get; } = [];
+
+    public void OpenLink(string url) => OpenedLinks.Add(url);
 }
 
 /// <summary>A complete app (minus the window) over a throwaway data folder.</summary>
 public sealed class TestEnvironment : IDisposable
 {
-    public TestEnvironment(Action<string>? prepareDataDirectory = null, bool withStore = true)
+    public TestEnvironment(Action<string>? prepareDataDirectory = null, bool withStore = true, SimpleSSLToolkit.Core.Updates.IWebFetcher? web = null)
     {
         DataDirectory = Directory.CreateTempSubdirectory("sslkit-app-").FullName;
         prepareDataDirectory?.Invoke(DataDirectory);
         Store = withStore ? new FakeStore() : null;
-        Services = new ToolkitServices(DataDirectory, Store);
+        Services = new ToolkitServices(DataDirectory, Store)
+        {
+            // Tests never touch the internet or start other programs.
+            Web = web ?? new FakeWeb(),
+            SignatureRefusal = _ => null,
+            LibrarySelfTest = (_, _) => Task.FromResult<string?>(null),
+            AppVersion = new Version(0, 5, 0, 0),
+        };
         Main = new MainViewModel(Services, Interaction);
     }
 

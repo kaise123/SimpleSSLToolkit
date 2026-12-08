@@ -34,15 +34,16 @@ The app keeps everything in a `Data` folder next to the exe, so the whole folder
 **Private keys in the data folder are not encrypted.** This is deliberate: the toolkit is meant for a trusted admin machine, not as the final home of a deployed certificate. Treat the folder like a folder of passwords.
 
 - `Data\pending\` and `Data\certificates\`: one dated folder per item, holding ordinary PEM files.
-- `Data\defaults.json`: default key type and size, hash, validity periods and minimum strengths. Edit it in a text editor; invalid values are ignored with a warning in the app.
+- `Data\defaults.json`: default key type and size, hash, validity periods and minimum strengths. Change them in Settings or in a text editor; invalid values are ignored with a warning in the app.
 - `Data\settings.json`: theme.
 
 ## Staying up to date without a new build
 
 - Certificates are handled by Windows itself, which Windows Update patches.
-- SSH, PuTTY, Ed25519 and old OpenSSL key formats use the [BouncyCastle](https://www.bouncycastle.org/csharp/) library, built into the exe. To use a newer one, put the official `BouncyCastle.Cryptography.dll` (the `net6.0` build from the NuGet package) in `Data\lib\` and restart. It is used only if it is genuine, not older than the built-in copy and from the same major version. Settings shows which copy is in use, and why a replacement was refused.
+- SSH, PuTTY, Ed25519 and old OpenSSL key formats use the [BouncyCastle](https://www.bouncycastle.org/csharp/) library, built into the exe. Settings has an "Update the key format library" button that downloads the newest compatible release from NuGet, checks the publisher's digital signature, tests it and installs it to `Data\lib\`; "Go back to the built-in copy" undoes it. You can also put the official `BouncyCastle.Cryptography.dll` (the `net6.0` build from the NuGet package) there by hand. A replacement is used only if it is signed by its publisher, not older than the built-in copy and from the same major version. Settings shows which copy is in use, and why a replacement was refused.
 - The "needs .NET" download uses the installed .NET runtime, including newer versions.
-- Security-relevant defaults live in `Data\defaults.json`.
+- Security-relevant defaults live in `Data\defaults.json` and can be raised from Settings.
+- Settings can check GitHub for a newer toolkit. The toolkit only goes online when one of the update buttons is pressed.
 
 ## Build
 

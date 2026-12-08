@@ -112,8 +112,15 @@ public partial class AuthorityViewModel(
 
     public string WorkingWith => Selected is { } item ? $"Signing with: {item.Name}" : "";
 
+    private string _standardAuthorityDays = services.Defaults.AuthorityValidityDays.ToString(CultureInfo.InvariantCulture);
+    private string _standardDays = services.Defaults.CertificateValidityDays.ToString(CultureInfo.InvariantCulture);
+
     public override void OnShown()
     {
+        AuthorityForm.ApplyDefaults();
+        Form.ApplyDefaults();
+        AuthorityValidDays = ValidityInput.Follow(AuthorityValidDays, ref _standardAuthorityDays, services.Defaults.AuthorityValidityDays);
+        ValidDays = ValidityInput.Follow(ValidDays, ref _standardDays, services.Defaults.CertificateValidityDays);
         if (IsDone)
             Step = AuthorityStep.Overview;
         ErrorMessage = null;

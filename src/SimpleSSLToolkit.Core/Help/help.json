@@ -49,7 +49,7 @@
   },
   "screen.settings": {
     "title": "Settings",
-    "summary": "Change how the toolkit looks and where it keeps its files.",
+    "summary": "Appearance, standard choices for new certificates, and updates.",
     "text": "Settings that apply to the whole toolkit. Each one has an \"i\" button explaining what it does and what to choose.",
     "result": "Changes are saved straight away."
   },
@@ -73,9 +73,57 @@
   },
   "setting.cryptoLibrary": {
     "title": "Key format library",
-    "text": "Certificates are handled by Windows itself, which Windows Update keeps patched. SSH and PuTTY keys, Ed25519 keys and old OpenSSL password protection are handled by a library called BouncyCastle, a copy of which is built into the toolkit. This shows which version is in use. To use a newer version without waiting for a new toolkit, place the official BouncyCastle.Cryptography.dll in a folder named lib inside the data folder and restart. It is used only if it is a genuine BouncyCastle file, is not older than the built-in copy and is from the same major version; otherwise the built-in copy is used and the reason is shown here.",
-    "when": "Replace it only if a security fix has been published for BouncyCastle and no newer toolkit is available.",
-    "recommended": "Leave the built-in copy in place."
+    "text": "Certificates are handled by Windows itself, which Windows Update keeps patched. SSH and PuTTY keys, Ed25519 keys and old OpenSSL password protection are handled by a library called BouncyCastle, a copy of which is built into the toolkit. This shows which version is in use. \"Update the key format library\" looks on NuGet, the publisher's official download site, for a newer release of the same major version. The download is kept only if it carries the publisher's digital signature, is a genuine BouncyCastle library, and gives the right answers in the toolkit's own tests, which are run in a separate copy of the toolkit so a faulty library cannot disturb your work. It is stored in a folder named lib inside the data folder and used from the next start. \"Go back to the built-in copy\" removes it again. You can also place the official BouncyCastle.Cryptography.dll in that folder by hand; the same checks are made every time the toolkit starts, and the reason is shown here if a copy is refused.",
+    "when": "Update when a security fix has been published for BouncyCastle and no newer toolkit is available yet. Go back to the built-in copy if a key file that used to open stops opening.",
+    "recommended": "Leave the built-in copy in place unless you have a reason to update."
+  },
+  "setting.keyType": {
+    "title": "Standard key type",
+    "text": "The kind of private key the toolkit makes when you do not choose one. RSA is the long-established kind and works with every product. ECDSA keys are much smaller and faster for the same strength, and are accepted by all current browsers, servers and certificate providers, but some older devices and software cannot use them.",
+    "when": "Choose ECDSA if everything you look after is reasonably modern. Any single certificate can still use the other kind through Advanced options.",
+    "recommended": "RSA, for the widest compatibility."
+  },
+  "setting.rsaKeySize": {
+    "title": "Standard RSA key size",
+    "text": "How large RSA keys are, in bits, when you do not choose a size. Larger keys are harder to break but slower to create and to use: every connection to a server costs more work. Sizes below the minimum set further down are not offered.",
+    "when": "Raise it to 3072 or 4096 if your organisation's policy asks for it. 8192 is rarely worth its slowness.",
+    "recommended": "2048, which certificate providers and browsers accept and consider safe."
+  },
+  "setting.ecdsaCurve": {
+    "title": "Standard ECDSA curve",
+    "text": "Which curve ECDSA keys use when ECDSA is the standard key type. The number is the key size in bits. P-256 is about as strong as a 3072-bit RSA key, P-384 stronger still. P-521 is the strongest but is not accepted by every product or certificate provider.",
+    "when": "Choose P-384 where a policy asks for a higher security level. Avoid P-521 for public websites.",
+    "recommended": "P-256."
+  },
+  "setting.hash": {
+    "title": "Standard signature hash",
+    "text": "The algorithm used to fingerprint a request or certificate when it is signed. All three are safe. SHA-256 is the one every product understands; the longer ones give no practical benefit for most uses and are occasionally not supported by old equipment.",
+    "when": "Change it only if a policy or a product's documentation names SHA-384 or SHA-512.",
+    "recommended": "SHA-256."
+  },
+  "setting.certificateDays": {
+    "title": "Certificates are valid for (days)",
+    "text": "The number of days already filled in when you make a self-signed certificate or issue one from your own authority. You can still type a different number for any single certificate. It has no effect on requests sent to a certificate provider: the provider decides how long those last.",
+    "when": "Lower it if you prefer short-lived certificates and are happy to renew more often. Apple devices reject server certificates valid for more than 825 days.",
+    "recommended": "365 days (one year)."
+  },
+  "setting.authorityDays": {
+    "title": "Authorities are valid for (days)",
+    "text": "The number of days already filled in when you create your own Certificate Authority. An authority must outlive every certificate it signs, and replacing one means installing the new authority on every machine that trusts it, so authorities are given much longer lives than ordinary certificates.",
+    "when": "Shorten it for a throwaway test authority. You can still type a different number each time.",
+    "recommended": "3650 days (ten years)."
+  },
+  "setting.minimumRsa": {
+    "title": "Smallest RSA key allowed",
+    "text": "RSA keys smaller than this are refused everywhere in the toolkit: they are not offered when creating a key, and a request (CSR) from someone else that uses a smaller key will not be signed by your authority. It exists so the limit can be raised in future without waiting for a new version of the toolkit. It cannot be set below 2048, which is the smallest size still considered safe.",
+    "when": "Raise it when your organisation's policy, or general guidance, moves on from 2048-bit keys. Raising it also raises the standard size above if needed.",
+    "recommended": "2048."
+  },
+  "setting.appUpdate": {
+    "title": "Toolkit version",
+    "text": "Shows the version of the toolkit you are running. \"Check for a newer toolkit\" asks GitHub, where the toolkit is published, what the newest release is and tells you whether yours is older. Nothing is downloaded or installed: \"Open the downloads page\" takes you to the releases in your browser, where you can download the new program file and put it in place of the old one. Your data folder is kept.",
+    "when": "Check occasionally, or when something does not work as described. If the automatic check cannot see the releases, open the downloads page and compare the version there with the one shown here.",
+    "recommended": "Use the newest release."
   },
   "help.search": {
     "title": "Search help",

@@ -36,6 +36,9 @@ public interface IInteraction
     Task ShowAdvancedOptionsAsync(CertificateFormViewModel form);
 
     void OpenFolder(string path);
+
+    /// <summary>Opens a web page in the user's browser.</summary>
+    void OpenLink(string url);
 }
 
 public sealed class WindowInteraction(Window window) : IInteraction
@@ -101,4 +104,11 @@ public sealed class WindowInteraction(Window window) : IInteraction
 
     public void OpenFolder(string path) =>
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+    public void OpenLink(string url)
+    {
+        // Only ever a web address: this must not become a way to start a program.
+        if (System.Uri.TryCreate(url, System.UriKind.Absolute, out var uri) && uri.Scheme == System.Uri.UriSchemeHttps)
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+    }
 }

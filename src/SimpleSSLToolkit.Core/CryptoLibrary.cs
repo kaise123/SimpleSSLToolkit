@@ -39,6 +39,12 @@ public static class CryptoLibrary
     /// <summary>Folder searched for a replacement copy. Set before the library is first used.</summary>
     public static string? ExternalDirectory { get; set; }
 
+    /// <summary>
+    /// Checks the publisher's signature on a replacement copy: returns why it is not acceptable, or null.
+    /// Set at start-up where the system can make the check; without it only the library's identity and version are checked.
+    /// </summary>
+    public static Func<string, string?>? SignatureRefusal { get; set; }
+
     /// <summary>The copy in use. Loads the library if nothing has needed it yet.</summary>
     public static CryptoLibraryInfo Current
     {
@@ -71,6 +77,8 @@ public static class CryptoLibrary
 
         var path = Path.Combine(ExternalDirectory ?? Path.Combine(AppPaths.DataDirectory, "lib"), FileName);
         var rejected = CheckExternal(path, BuiltInVersion, out var version);
+        if (rejected is null && version is not null)
+            rejected = SignatureRefusal?.Invoke(path);
 
         if (rejected is null && version is not null)
         {

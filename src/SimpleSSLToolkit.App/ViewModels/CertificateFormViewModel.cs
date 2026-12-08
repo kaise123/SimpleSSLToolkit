@@ -22,19 +22,15 @@ public sealed record PurposeOption(CertificatePurpose Value, string Label);
 /// </summary>
 public partial class CertificateFormViewModel : ViewModelBase
 {
-    private readonly KeyOption _standardKey;
-    private readonly HashOption _standardHash;
+    private readonly CryptoDefaults _defaults;
+    private KeyOption _standardKey;
+    private HashOption _standardHash;
 
     public CertificateFormViewModel(CryptoDefaults defaults)
     {
-        KeyOptions =
-        [
-            .. CryptoDefaults.RsaKeySizes.Where(size => size >= defaults.MinimumRsaKeySize)
-                .Select(size => new KeyOption(new KeySpec(KeyKind.Rsa, size), $"RSA {size}-bit")),
-            new KeyOption(new KeySpec(KeyKind.Ecdsa, 256), "ECDSA P-256"),
-            new KeyOption(new KeySpec(KeyKind.Ecdsa, 384), "ECDSA P-384"),
-            new KeyOption(new KeySpec(KeyKind.Ecdsa, 521), "ECDSA P-521"),
-        ];
+        _defaults = defaults;
+        foreach (var option in BuildKeyOptions())
+            KeyOptions.Add(option);
         HashOptions = [.. CryptoDefaults.Hashes.Select(h => new HashOption(new HashAlgorithmName(h), h.Replace("SHA", "SHA-")))];
 
         _standardKey = KeyOptions.FirstOrDefault(k => k.Spec == defaults.DefaultKey) ?? KeyOptions[0];
@@ -44,7 +40,45 @@ public partial class CertificateFormViewModel : ViewModelBase
         SelectedPurpose = PurposeOptions[0];
     }
 
-    public IReadOnlyList<KeyOption> KeyOptions { get; }
+    private IEnumerable<KeyOption> BuildKeyOptions() =>
+    [
+        .. CryptoDefaults.RsaKeySizes.Where(size => size >= _defaults.MinimumRsaKeySize)
+            .Select(size => new KeyOption(new KeySpec(KeyKind.Rsa, size), $"RSA {size}-bit")),
+        new KeyOption(new KeySpec(KeyKind.Ecdsa, 256), "ECDSA P-256"),
+        new KeyOption(new KeySpec(KeyKind.Ecdsa, 384), "ECDSA P-384"),
+        new KeyOption(new KeySpec(KeyKind.Ecdsa, 521), "ECDSA P-521"),
+    ];
+
+    /// <summary>
+    /// Picks up standard choices changed in Settings. A key or hash the user
+    /// chose on purpose is kept, unless it is no longer allowed.
+    /// </summary>
+    public void ApplyDefaults()
+    {
+        var options = BuildKeyOptions().ToList();
+        var newKey = options.FirstOrDefault(k => k.Spec == _defaults.DefaultKey) ?? options[0];
+        var newHash = HashOptions.FirstOrDefault(h => h.Value == _defaults.DefaultHash) ?? HashOptions[0];
+        if (options.SequenceEqual(KeyOptions) && newKey == _standardKey && newHash == _standardHash)
+            return;
+
+        var key = SelectedKey is { } chosenKey && chosenKey != _standardKey && options.Contains(chosenKey) ? chosenKey : newKey;
+        var hash = SelectedHash is { } chosenHash && chosenHash != _standardHash ? chosenHash : newHash;
+
+        _standardKey = newKey;
+        _standardHash = newHash;
+        if (!options.SequenceEqual(KeyOptions))
+        {
+            KeyOptions.Clear();
+            foreach (var option in options)
+                KeyOptions.Add(option);
+        }
+
+        SelectedKey = key;
+        SelectedHash = hash;
+        OnPropertyChanged(nameof(AdvancedSummary));
+    }
+
+    public System.Collections.ObjectModel.ObservableCollection<KeyOption> KeyOptions { get; } = [];
 
     public IReadOnlyList<HashOption> HashOptions { get; }
 

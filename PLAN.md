@@ -73,7 +73,7 @@ RSA 2048 (ECDSA P-256 optional), SHA-256, domain name copied into the SANs autom
 
 ## Build order
 
-Each milestone ends with a runnable exe. Milestones 1 to 4 were released as preview 0.1.0; 5 and 6 are done since; 7 to 9 are still to do.
+Each milestone ends with a runnable exe. Milestones 1 to 4 were released as preview 0.1.0; 5 to 7 are done since; 8 and 9 are still to do.
 
 1. **Skeleton (done):** solution, app shell and navigation, `HelpTip` control and help resource file, single-file publish.
 2. **Core engine (done):** key generation, CSR, self-signed, CA signing, `defaults.json`, tests.
@@ -81,7 +81,7 @@ Each milestone ends with a runnable exe. Milestones 1 to 4 were released as prev
 4. **Convert and inspect (done):** format detection, conversions, format guide. Covers PEM, DER, PFX (modern and legacy), P7B, PKCS#8 and traditional keys, OpenSSH and PuTTY PPK keys (versions 2 and 3, RSA, ECDSA and Ed25519, with or without a password), SSH public keys, and old OpenSSL-encrypted PEM keys. BouncyCastle is carried inside the exe and a newer genuine copy in `Data\lib` is loaded instead, and Settings shows which copy is in use; the update button, signature check and self-tests come with milestone 7.
 5. **Self-signed and CA screens (done):** self-signed certificates, root and intermediate authorities, issuing a certificate and signing a request (CSR) from an authority.
 6. **Windows store (done):** browse and search the user and computer stores, install from My certificates (optionally with a non-exportable key), copy out into My certificates, remove, and a per-request choice to have Windows hold the private key so the finished certificate lands in the Personal store. All of it sits behind `ICertificateStore`, so other systems simply hide it.
-7. **Settings and updates:** defaults editor, replaceable BouncyCastle with self-tests, update check.
+7. **Settings and updates (done):** the standard choices in `defaults.json` are editable in Settings and take effect at once; "Update the key format library" fetches the newest same-major BouncyCastle from NuGet (fixed address), requires the publisher's Authenticode signature, the identity and version checks, and the self-tests run in a second copy of the toolkit (`--selftest`), then installs it to `Data\lib`; "Go back to the built-in copy" removes it; "Check for a newer toolkit" asks GitHub for the latest release and links to the downloads page. The signature is also checked each time a replacement is loaded.
 8. **Help and polish:** app icon (still the Avalonia default), opening a certificate and its key from two separate files in Convert, remaining advanced dialogs. The Help screen, search and the help-coverage test already exist.
 9. **Release:** full release once 5 to 8 are complete. `build.ps1` already produces both downloads as zips; the steps are in the README.
 

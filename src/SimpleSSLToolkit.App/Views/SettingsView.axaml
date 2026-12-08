@@ -7,7 +7,7 @@
     <StackPanel>
         <c:ScreenHeader HelpId="screen.settings" />
 
-        <StackPanel Spacing="24" MaxWidth="560" HorizontalAlignment="Left">
+        <StackPanel Spacing="24" Width="620" HorizontalAlignment="Left">
             <c:Field HelpId="setting.theme">
                 <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" MinWidth="240">
                     <ComboBox.ItemTemplate>
@@ -23,10 +23,94 @@
                 <Button Content="Open folder" Command="{Binding OpenDataFolderCommand}" />
             </c:Field>
 
+            <StackPanel Spacing="6" Margin="0,12,0,0">
+                <TextBlock Text="Standard choices for new certificates" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                           Text="What every screen starts with when you do not open Advanced options. Changes are saved straight away to defaults.json in the data folder and apply to anything you create from now on; existing certificates are not affected." />
+            </StackPanel>
+
+            <c:Field HelpId="setting.keyType">
+                <ComboBox ItemsSource="{Binding KeyTypes}" SelectedItem="{Binding SelectedKeyType}" MinWidth="320">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChoiceOption">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </c:Field>
+
+            <c:Field HelpId="setting.rsaKeySize">
+                <ComboBox ItemsSource="{Binding RsaSizes}" SelectedItem="{Binding SelectedRsaSize}" MinWidth="320" />
+            </c:Field>
+
+            <c:Field HelpId="setting.ecdsaCurve">
+                <ComboBox ItemsSource="{Binding Curves}" SelectedItem="{Binding SelectedCurve}" MinWidth="320">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChoiceOption">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </c:Field>
+
+            <c:Field HelpId="setting.hash">
+                <ComboBox ItemsSource="{Binding Hashes}" SelectedItem="{Binding SelectedHash}" MinWidth="320">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChoiceOption">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </c:Field>
+
+            <c:Field HelpId="setting.certificateDays">
+                <TextBox Text="{Binding CertificateDays}" Width="140" HorizontalAlignment="Left" />
+            </c:Field>
+
+            <c:Field HelpId="setting.authorityDays">
+                <TextBox Text="{Binding AuthorityDays}" Width="140" HorizontalAlignment="Left" />
+            </c:Field>
+
+            <c:Field HelpId="setting.minimumRsa">
+                <ComboBox ItemsSource="{Binding MinimumRsaSizes}" SelectedItem="{Binding SelectedMinimumRsa}" MinWidth="320" />
+            </c:Field>
+
+            <Panel IsVisible="{Binding HasDefaultsMessage}">
+                <TextBlock Text="{Binding DefaultsMessage}" TextWrapping="Wrap" Opacity="0.85" IsVisible="{Binding !DefaultsMessageIsError}" />
+                <TextBlock Text="{Binding DefaultsMessage}" TextWrapping="Wrap" IsVisible="{Binding DefaultsMessageIsError}"
+                           Foreground="{DynamicResource ErrorTextBrush}" />
+            </Panel>
+            <Button Content="Put back the toolkit's own choices" Command="{Binding RestoreDefaultsCommand}" />
+
+            <StackPanel Spacing="6" Margin="0,12,0,0">
+                <TextBlock Text="Updates" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                           Text="The toolkit only contacts the internet when you press one of these buttons, and sends nothing about you or your certificates." />
+            </StackPanel>
+
+            <c:Field HelpId="setting.appUpdate">
+                <TextBox Text="{Binding AppVersionText, Mode=OneWay}" IsReadOnly="True" MinWidth="480" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="Check for a newer toolkit" Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding IsIdle}" />
+                    <Button Content="Open the downloads page" Command="{Binding OpenDownloadsCommand}" />
+                </StackPanel>
+                <SelectableTextBlock Text="{Binding UpdateMessage}" TextWrapping="Wrap" IsVisible="{Binding HasUpdateMessage}" />
+            </c:Field>
+
             <c:Field HelpId="setting.cryptoLibrary">
                 <TextBox Text="{Binding CryptoLibraryText, Mode=OneWay}" IsReadOnly="True" MinWidth="480" />
                 <TextBlock Text="{Binding CryptoLibraryProblem}" TextWrapping="Wrap"
                            Foreground="{DynamicResource WarningTextBrush}" IsVisible="{Binding HasCryptoLibraryProblem}" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="Update the key format library" Command="{Binding UpdateLibraryCommand}" IsEnabled="{Binding IsIdle}" />
+                    <Button Content="Go back to the built-in copy" Command="{Binding RevertLibraryCommand}"
+                            IsVisible="{Binding CanRevertLibrary}" IsEnabled="{Binding IsIdle}" />
+                </StackPanel>
+                <Panel IsVisible="{Binding HasLibraryMessage}">
+                    <SelectableTextBlock Text="{Binding LibraryMessage}" TextWrapping="Wrap" IsVisible="{Binding !LibraryMessageIsError}" />
+                    <SelectableTextBlock Text="{Binding LibraryMessage}" TextWrapping="Wrap" IsVisible="{Binding LibraryMessageIsError}"
+                                         Foreground="{DynamicResource ErrorTextBrush}" />
+                </Panel>
             </c:Field>
         </StackPanel>
     </StackPanel>

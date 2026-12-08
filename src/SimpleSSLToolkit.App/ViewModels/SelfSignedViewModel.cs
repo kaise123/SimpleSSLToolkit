@@ -20,6 +20,18 @@ public static class ValidityInput
         int.TryParse(text?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var days)
             ? days
             : throw new CertificateInputException("ValidDays", "Enter how long it should be valid as a whole number of days, for example 365.");
+
+    /// <summary>
+    /// Keeps a "valid for" box in step with the standard set in Settings: a box
+    /// still showing the old standard moves to the new one; anything the user typed stays.
+    /// </summary>
+    public static string Follow(string current, ref string standard, int newStandard)
+    {
+        var text = newStandard.ToString(CultureInfo.InvariantCulture);
+        var result = current == standard ? text : current;
+        standard = text;
+        return result;
+    }
 }
 
 /// <summary>Makes a certificate signed by itself and puts it in My certificates.</summary>
@@ -29,7 +41,15 @@ public partial class SelfSignedViewModel(
 {
     public CertificateFormViewModel Form { get; } = new(services.Defaults);
 
+    private string _standardDays = services.Defaults.CertificateValidityDays.ToString(CultureInfo.InvariantCulture);
+
     public ObservableCollection<string> DoneLines { get; } = [];
+
+    public override void OnShown()
+    {
+        Form.ApplyDefaults();
+        ValidDays = ValidityInput.Follow(ValidDays, ref _standardDays, services.Defaults.CertificateValidityDays);
+    }
 
     [ObservableProperty]
     public partial string ValidDays { get; set; } = services.Defaults.CertificateValidityDays.ToString(CultureInfo.InvariantCulture);

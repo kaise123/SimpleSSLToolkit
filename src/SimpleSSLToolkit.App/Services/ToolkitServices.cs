@@ -37,4 +37,24 @@ public sealed class ToolkitServices
 
     /// <summary>The Windows certificate store. Null on other systems, where those features are hidden.</summary>
     public SimpleSSLToolkit.Core.Platform.ICertificateStore? SystemStore { get; }
+
+    /// <summary>Writes the standard choices to defaults.json. They are already in effect: every screen shares this one object.</summary>
+    public void SaveDefaults() => new DefaultsStore(DataDirectory).Save(Defaults);
+
+    // ---- Updates ----------------------------------------------------------
+
+    public SimpleSSLToolkit.Core.Updates.IWebFetcher Web { get; init; } = new SimpleSSLToolkit.Core.Updates.HttpWebFetcher();
+
+    /// <summary>Checks the publisher's signature on a downloaded library. Null where the system cannot.</summary>
+    public System.Func<string, string?>? SignatureRefusal { get; init; }
+
+    /// <summary>Runs the self-tests against a library in a folder. Returns what failed, or null.</summary>
+    public System.Func<string, System.Version, System.Threading.Tasks.Task<string?>> LibrarySelfTest { get; init; } = SelfTestProcess.RunAsync;
+
+    public System.Version AppVersion { get; init; } = typeof(ToolkitServices).Assembly.GetName().Version ?? new System.Version(0, 0, 0);
+
+    public string LibraryDirectory => System.IO.Path.Combine(DataDirectory, "lib");
+
+    public SimpleSSLToolkit.Core.Updates.CryptoLibraryUpdater CreateLibraryUpdater() =>
+        new(Web, LibraryDirectory, SignatureRefusal, LibrarySelfTest);
 }
