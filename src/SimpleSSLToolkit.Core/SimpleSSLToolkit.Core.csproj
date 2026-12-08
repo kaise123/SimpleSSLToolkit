@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- The BouncyCastle version built into the toolkit. A newer copy in Data\lib replaces it at run time. -->
+    <BouncyCastleVersion>2.7.0</BouncyCastleVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -11,7 +13,20 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      Compiled against, but not shipped as an ordinary dependency: the library is
+      carried inside this assembly and loaded by CryptoLibrary, which is what lets
+      a newer copy in Data\lib take its place without rebuilding the toolkit.
+    -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="$(BouncyCastleVersion)" ExcludeAssets="runtime" GeneratePathProperty="true" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(PkgBouncyCastle_Cryptography)\lib\net6.0\BouncyCastle.Cryptography.dll"
+                      LogicalName="BouncyCastle.Cryptography.dll" Link="Embedded\BouncyCastle.Cryptography.dll" />
+    <AssemblyMetadata Include="BouncyCastleVersion" Value="$(BouncyCastleVersion)" />
+    <InternalsVisibleTo Include="SimpleSSLToolkit.Tests" />
   </ItemGroup>
 
 </Project>

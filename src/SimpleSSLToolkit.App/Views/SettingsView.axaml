@@ -22,6 +22,12 @@
                 <TextBox Text="{Binding DataFolder, Mode=OneWay}" IsReadOnly="True" MinWidth="480" />
                 <Button Content="Open folder" Command="{Binding OpenDataFolderCommand}" />
             </c:Field>
+
+            <c:Field HelpId="setting.cryptoLibrary">
+                <TextBox Text="{Binding CryptoLibraryText, Mode=OneWay}" IsReadOnly="True" MinWidth="480" />
+                <TextBlock Text="{Binding CryptoLibraryProblem}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource WarningTextBrush}" IsVisible="{Binding HasCryptoLibraryProblem}" />
+            </c:Field>
         </StackPanel>
     </StackPanel>
 </UserControl>

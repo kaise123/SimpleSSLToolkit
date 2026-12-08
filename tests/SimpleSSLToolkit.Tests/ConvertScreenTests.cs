@@ -32,6 +32,36 @@ public sealed class ConvertScreenTests : IDisposable
         return screen;
     }
 
+    [Fact]
+    public async Task A_protected_ssh_key_is_unlocked_and_saved_for_PuTTY()
+    {
+        var file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ed25519-locked.openssh"));
+        var screen = await OpenAsync(file, "id_ed25519");
+
+        Assert.Equal("OpenSSH private key", screen.FormatName);
+        Assert.True(screen.NeedsPassword);
+        Assert.False(screen.HasTargets);
+
+        screen.OpenPassword = "s3cret!";
+        await screen.UnlockCommand.ExecuteAsync(null);
+
+        Assert.False(screen.NeedsPassword);
+        Assert.Contains(screen.ContentLines, l => l.StartsWith("Private key: Ed25519"));
+        Assert.Contains("Label: user@test", screen.ContentLines);
+        Assert.False(screen.CanAddToLibrary);
+
+        screen.SelectedTarget = screen.Targets.Single(t => t.Format == ExportFormat.PuttyKey);
+        Assert.True(screen.ShowLegacy);
+        Assert.True(screen.ShowExportPassword);
+        Assert.False(screen.ShowIncludeChain);
+        await screen.SaveCommand.ExecuteAsync(null);
+
+        var saved = _app.Interaction.SavedFiles.Last();
+        Assert.Equal("private-key.ppk", saved.Name);
+        Assert.StartsWith("PuTTY-User-Key-File-3: ssh-ed25519", Encoding.UTF8.GetString(saved.Content));
+        Assert.Null(screen.ErrorMessage);
+    }
+
     private async Task<byte[]> SaveAsync(ConvertViewModel screen, ExportFormat format, string? password = null)
     {
         screen.SelectedTarget = screen.Targets.Single(t => t.Format == format);
@@ -164,7 +194,9 @@ public sealed class ConvertScreenTests : IDisposable
 
         Assert.Equal("Private key (traditional EC, PEM)", screen.FormatName);
         Assert.Equal(["Private key: ECDSA P-256"], screen.ContentLines);
-        Assert.Equal([ExportFormat.KeyPkcs8, ExportFormat.KeyTraditional], screen.Targets.Select(t => t.Format));
+        Assert.Equal(
+            [ExportFormat.KeyPkcs8, ExportFormat.KeyTraditional, ExportFormat.OpenSshKey, ExportFormat.PuttyKey, ExportFormat.SshPublicKey],
+            screen.Targets.Select(t => t.Format));
         Assert.False(screen.CanAddToLibrary);
 
         await SaveAsync(screen, ExportFormat.KeyPkcs8, "pw");

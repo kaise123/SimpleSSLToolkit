@@ -29,6 +29,9 @@ public sealed class TargetOption(ExportFormat format)
         ExportFormat.P7b => "format.p7b",
         ExportFormat.KeyPkcs8 => "format.keyPkcs8",
         ExportFormat.KeyTraditional => "format.keyTraditional",
+        ExportFormat.OpenSshKey => "format.openSsh",
+        ExportFormat.PuttyKey => "format.putty",
+        ExportFormat.SshPublicKey => "format.sshPublic",
         _ => throw new ArgumentOutOfRangeException(nameof(format)),
     };
 
@@ -109,7 +112,7 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
 
     public bool ShowExportPassword => SelectedTarget is { } target && Exporter.TakesPassword(target.Format);
 
-    public bool ShowLegacy => SelectedTarget?.Format == ExportFormat.Pfx;
+    public bool ShowLegacy => SelectedTarget is { } target && Exporter.HasLegacyVariant(target.Format);
 
     public string PasswordNote => SelectedTarget is { } target && Exporter.RequiresPassword(target.Format)
         ? "Required. You will be asked for it when you import the file."
@@ -177,12 +180,17 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
         if (contents.PrivateKey is { } key)
             yield return "Private key: " + (key is RSA rsa ? $"RSA {rsa.KeySize}" : $"ECDSA P-{key.KeySize}")
                          + (contents.Certificate is null || CertificateEngine.KeyMatches(contents.Certificate, key) ? "" : " (it does not belong to the certificate in this file)");
+        else if (contents.EdKey is not null)
+            yield return "Private key: Ed25519. This type is used for SSH logins; it cannot be used for certificates.";
         else if ((contents.NeedsPassword || contents.WrongPassword) && contents.Certificate is null && contents.Kind == FileKind.Pfx)
             yield return "This file is locked. Enter its password below to see what is inside.";
         else if (contents.NeedsPassword || contents.WrongPassword)
             yield return "Private key: locked. Enter the password below to open it.";
         else if (contents.Certificate is not null)
             yield return "Private key: none in this file";
+
+        if (contents.KeyComment.Length > 0)
+            yield return "Label: " + contents.KeyComment;
 
         if (contents.RequestPem is not null)
             yield return "A request is something you send to a certificate provider. It is not converted; send it as it is.";

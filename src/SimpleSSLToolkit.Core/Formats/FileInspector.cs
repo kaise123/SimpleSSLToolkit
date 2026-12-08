@@ -41,6 +41,14 @@ public sealed class FileContents : IDisposable
 
     public AsymmetricAlgorithm? PrivateKey { get; init; }
 
+    /// <summary>Set instead of <see cref="PrivateKey"/> when the key is Ed25519, which only SSH uses.</summary>
+    public Ed25519Key? EdKey { get; init; }
+
+    /// <summary>The label SSH and PuTTY key files carry, usually "user@machine".</summary>
+    public string KeyComment { get; init; } = "";
+
+    public bool HasPrivateKey => PrivateKey is not null || EdKey is not null;
+
     /// <summary>Set when the file is a certificate request.</summary>
     public string? RequestPem { get; init; }
 
@@ -53,7 +61,7 @@ public sealed class FileContents : IDisposable
     /// <summary>Something in the file could not be used, in plain language.</summary>
     public string? Problem { get; init; }
 
-    public bool HasAnything => Certificate is not null || PrivateKey is not null || RequestPem is not null;
+    public bool HasAnything => Certificate is not null || HasPrivateKey || RequestPem is not null;
 
     public void Dispose()
     {
@@ -65,7 +73,7 @@ public sealed class FileContents : IDisposable
 }
 
 /// <summary>Works out what a certificate or key file is and reads what is inside it.</summary>
-public static class FileInspector
+public static partial class FileInspector
 {
     private const X509KeyStorageFlags PfxFlags = X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable;
 
@@ -75,6 +83,18 @@ public static class FileInspector
             password = null;
 
         var text = DecodeText(content);
+        if (text is not null && SshKeys.LooksLikePpk(text))
+            return FromSshKey("PuTTY private key (PPK)", SshKeys.ReadPpk(text, password));
+
+        if (text is not null && SshKeys.LooksLikePublicLine(text))
+            return new FileContents
+            {
+                Kind = FileKind.PublicKey,
+                FormatName = "SSH public key",
+                Problem = "This is the public half of an SSH key. It is the part you give to servers, and it is already in the form they want. " +
+                          "To convert an SSH key, open its private key file instead.",
+            };
+
         if (text is not null && text.Contains("-----BEGIN", StringComparison.Ordinal))
             return InspectPem(text, password);
 
@@ -83,7 +103,7 @@ public static class FileInspector
                ?? new FileContents
                {
                    Problem = "This is not a certificate or key file the toolkit recognises. " +
-                             "It reads PEM, DER, PFX/P12 and P7B certificates, and PKCS#8, PKCS#1 and EC private keys.",
+                             "It reads PEM, DER, PFX/P12 and P7B certificates, and PKCS#8, PKCS#1, EC, OpenSSH and PuTTY private keys.",
                };
     }
 
@@ -100,10 +120,32 @@ public static class FileInspector
         var sawPublicKey = false;
         var keyFormat = "";
 
-        // OpenSSL's old encrypted keys carry extra header lines that the standard reader rejects.
-        if (text.Contains("Proc-Type:", StringComparison.Ordinal) && text.Contains("ENCRYPTED", StringComparison.Ordinal))
-            problem = "The private key in this file uses an old style of password protection that the toolkit cannot open yet. " +
-                      "Support for it is planned together with the SSH key formats.";
+        Ed25519Key? edKey = null;
+        var comment = "";
+        string? keyName = null;
+
+        // OpenSSL's old password protection adds header lines that the standard reader skips over.
+        if (LegacyEncryptedKey().Match(text) is { Success: true } legacy)
+        {
+            keyFormat = "traditional, old-style password protection";
+            if (password is null)
+            {
+                needsPassword = true;
+            }
+            else
+            {
+                try
+                {
+                    if (BouncyCastleBridge.OpenLegacyPem(legacy.Value, password) is { } opened)
+                        key = ImportKey(rsa => rsa.ImportPkcs8PrivateKey(opened, out _), ec => ec.ImportPkcs8PrivateKey(opened, out _));
+                    wrongPassword = key is null;
+                }
+                catch (NotSupportedException)
+                {
+                    problem = "The private key in this file is of a type the toolkit does not support (only RSA and ECDSA).";
+                }
+            }
+        }
 
         var remaining = text.AsSpan();
         while (PemEncoding.TryFind(remaining, out var fields))
@@ -129,9 +171,17 @@ public static class FileInspector
                 case "PUBLIC KEY" or "RSA PUBLIC KEY":
                     sawPublicKey = true;
                     break;
-                case "PRIVATE KEY" when key is null:
-                    key = ImportKey(rsa => rsa.ImportPkcs8PrivateKey(der, out _), ec => ec.ImportPkcs8PrivateKey(der, out _));
+                case "PRIVATE KEY" when key is null && edKey is null:
+                    (key, edKey) = ReadPkcs8(der, null);
                     keyFormat = "PKCS#8";
+                    break;
+                case SshKeys.OpenSshLabel when key is null && edKey is null:
+                    var ssh = SshKeys.ReadOpenSsh(der, password);
+                    (key, edKey, comment) = (ssh.Key, ssh.EdKey, ssh.Comment);
+                    needsPassword |= ssh.NeedsPassword;
+                    wrongPassword |= ssh.WrongPassword;
+                    problem ??= ssh.Problem;
+                    keyName = SshKeys.OpenSshName;
                     break;
                 case "RSA PRIVATE KEY" when key is null:
                     key = ImportKey(rsa => rsa.ImportRSAPrivateKey(der, out _), null);
@@ -141,7 +191,7 @@ public static class FileInspector
                     key = ImportKey(null, ec => ec.ImportECPrivateKey(der, out _));
                     keyFormat = "traditional EC";
                     break;
-                case "ENCRYPTED PRIVATE KEY" when key is null:
+                case "ENCRYPTED PRIVATE KEY" when key is null && edKey is null:
                     keyFormat = "password-protected PKCS#8";
                     if (password is null)
                     {
@@ -149,22 +199,21 @@ public static class FileInspector
                     }
                     else
                     {
-                        key = ImportKey(
-                            rsa => rsa.ImportEncryptedPkcs8PrivateKey(password, der, out _),
-                            ec => ec.ImportEncryptedPkcs8PrivateKey(password, der, out _));
-                        wrongPassword = key is null;
+                        (key, edKey) = ReadPkcs8(der, password);
+                        wrongPassword = key is null && edKey is null;
                     }
 
                     break;
             }
         }
 
-        var (kind, name) = (certificates.Count, key is not null || needsPassword || wrongPassword, request) switch
+        var hasKey = key is not null || edKey is not null || needsPassword || wrongPassword || keyName is not null;
+        var (kind, name) = (certificates.Count, hasKey, request) switch
         {
             (> 0, true, _) => (FileKind.PemBundle, "PEM file with a certificate and its private key"),
             (1, false, _) => (FileKind.PemCertificates, "PEM certificate"),
             (> 1, false, _) => (FileKind.PemCertificates, $"PEM file with {certificates.Count} certificates"),
-            (0, true, _) => (FileKind.PrivateKey, $"Private key ({keyFormat}, PEM)"),
+            (0, true, _) => (FileKind.PrivateKey, keyName ?? $"Private key ({keyFormat}, PEM)"),
             (0, false, not null) => (FileKind.CertificateRequest, "Certificate request (CSR)"),
             _ when sawPublicKey => (FileKind.PublicKey, "Public key"),
             _ => (FileKind.Unknown, "Unknown file"),
@@ -175,7 +224,7 @@ public static class FileInspector
         else if (kind == FileKind.Unknown)
             problem ??= "This text has BEGIN and END lines but nothing inside that the toolkit recognises.";
 
-        return Build(kind, name, certificates, key, request, needsPassword, wrongPassword, problem);
+        return Build(kind, name, certificates, key, request, needsPassword, wrongPassword, problem, edKey, comment);
     }
 
     // ---- Binary -----------------------------------------------------------
@@ -203,8 +252,8 @@ public static class FileInspector
         {
         }
 
-        if (ImportKey(rsa => rsa.ImportPkcs8PrivateKey(der, out _), ec => ec.ImportPkcs8PrivateKey(der, out _)) is { } pkcs8)
-            return Build(FileKind.PrivateKey, "Private key (PKCS#8, binary)", [], pkcs8);
+        if (ReadPkcs8(der, null) is var (pkcs8, edPkcs8) && (pkcs8 is not null || edPkcs8 is not null))
+            return Build(FileKind.PrivateKey, "Private key (PKCS#8, binary)", [], pkcs8, edKey: edPkcs8);
 
         if (ImportKey(rsa => rsa.ImportRSAPrivateKey(der, out _), ec => ec.ImportECPrivateKey(der, out _)) is { } traditional)
             return Build(FileKind.PrivateKey, "Private key (traditional, binary)", [], traditional);
@@ -215,10 +264,8 @@ public static class FileInspector
             if (password is null)
                 return Build(FileKind.PrivateKey, name, [], needsPassword: true);
 
-            var key = ImportKey(
-                rsa => rsa.ImportEncryptedPkcs8PrivateKey(password, der, out _),
-                ec => ec.ImportEncryptedPkcs8PrivateKey(password, der, out _));
-            return Build(FileKind.PrivateKey, name, [], key, wrongPassword: key is null);
+            var (key, edKey) = ReadPkcs8(der, password);
+            return Build(FileKind.PrivateKey, name, [], key, wrongPassword: key is null && edKey is null, edKey: edKey);
         }
 
         return null;
@@ -301,7 +348,8 @@ public static class FileInspector
 
     private static FileContents Build(
         FileKind kind, string name, List<X509Certificate2> certificates, AsymmetricAlgorithm? key = null,
-        string? request = null, bool needsPassword = false, bool wrongPassword = false, string? problem = null)
+        string? request = null, bool needsPassword = false, bool wrongPassword = false, string? problem = null,
+        Ed25519Key? edKey = null, string comment = "")
     {
         var main = PickMain(certificates, key);
         var others = certificates.Where(c => !ReferenceEquals(c, main)).ToList();
@@ -315,6 +363,8 @@ public static class FileInspector
             // The chain first, in order, then anything unrelated that was also in the file.
             Others = [.. chain, .. others.Where(c => !chain.Contains(c))],
             PrivateKey = key,
+            EdKey = edKey,
+            KeyComment = comment,
             RequestPem = request,
             NeedsPassword = needsPassword,
             WrongPassword = wrongPassword,
@@ -363,6 +413,51 @@ public static class FileInspector
             return false;
         }
     }
+
+    private static FileContents FromSshKey(string name, SshKeyResult result) => new()
+    {
+        Kind = FileKind.PrivateKey,
+        FormatName = name,
+        PrivateKey = result.Key,
+        EdKey = result.EdKey,
+        KeyComment = result.Comment,
+        NeedsPassword = result.NeedsPassword,
+        WrongPassword = result.WrongPassword,
+        Problem = result.Problem,
+    };
+
+    private const string Ed25519Oid = "1.3.101.112";
+
+    /// <summary>Reads a PKCS#8 key, protected or not. Both results are null when it cannot be read.</summary>
+    private static (AsymmetricAlgorithm? Key, Ed25519Key? EdKey) ReadPkcs8(byte[] der, string? password)
+    {
+        var key = password is null
+            ? ImportKey(rsa => rsa.ImportPkcs8PrivateKey(der, out _), ec => ec.ImportPkcs8PrivateKey(der, out _))
+            : ImportKey(rsa => rsa.ImportEncryptedPkcs8PrivateKey(password, der, out _), ec => ec.ImportEncryptedPkcs8PrivateKey(password, der, out _));
+        if (key is not null)
+            return (key, null);
+
+        try
+        {
+            var info = password is null
+                ? Pkcs8PrivateKeyInfo.Decode(der, out _, skipCopy: true)
+                : Pkcs8PrivateKeyInfo.DecryptAndDecode(password, der, out _);
+            if (info.AlgorithmId.Value == Ed25519Oid)
+            {
+                var seed = new AsnReader(info.PrivateKeyBytes, AsnEncodingRules.BER).ReadOctetString();
+                if (seed.Length == 32)
+                    return (null, new Ed25519Key(seed, BouncyCastleBridge.Ed25519PublicKey(seed)));
+            }
+        }
+        catch (Exception e) when (e is CryptographicException or AsnContentException)
+        {
+        }
+
+        return (null, null);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"-----BEGIN (RSA|EC|DSA) PRIVATE KEY-----\s*Proc-Type: 4,ENCRYPTED[\s\S]*?-----END \1 PRIVATE KEY-----")]
+    private static partial System.Text.RegularExpressions.Regex LegacyEncryptedKey();
 
     private static AsymmetricAlgorithm? ImportKey(Action<RSA>? importRsa, Action<ECDsa>? importEc)
     {

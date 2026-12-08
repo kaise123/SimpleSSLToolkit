@@ -219,7 +219,7 @@ public sealed class ConversionTests : IDisposable
             [ExportFormat.Pfx, ExportFormat.PemCertificate, ExportFormat.PemWithKey, ExportFormat.DerCertificate, ExportFormat.P7b, ExportFormat.KeyPkcs8, ExportFormat.KeyTraditional],
             Exporter.Available(full));
         Assert.Equal([ExportFormat.PemCertificate, ExportFormat.DerCertificate, ExportFormat.P7b], Exporter.Available(certificateOnly));
-        Assert.Equal([ExportFormat.KeyPkcs8, ExportFormat.KeyTraditional], Exporter.Available(keyOnly));
+        Assert.Equal([ExportFormat.KeyPkcs8, ExportFormat.KeyTraditional, ExportFormat.OpenSshKey, ExportFormat.PuttyKey, ExportFormat.SshPublicKey], Exporter.Available(keyOnly));
 
         Assert.Throws<CertificateInputException>(() => Exporter.Export(certificateOnly, new ExportOptions(ExportFormat.Pfx) { Password = "pw" }));
         Assert.Throws<CertificateInputException>(() => Exporter.Export(keyOnly, new ExportOptions(ExportFormat.DerCertificate)));
@@ -272,14 +272,15 @@ public sealed class ConversionTests : IDisposable
     }
 
     [Fact]
-    public void Old_style_encrypted_keys_are_recognised_and_explained()
+    public void Old_style_encrypted_keys_ask_for_their_password()
     {
         const string legacy = "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,0123456789ABCDEF0123456789ABCDEF\n\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END RSA PRIVATE KEY-----\n";
 
         using var result = FileInspector.Inspect(Encoding.ASCII.GetBytes(legacy));
 
         Assert.Null(result.PrivateKey);
-        Assert.Contains("old style of password protection", result.Problem);
+        Assert.True(result.NeedsPassword);
+        Assert.Equal(FileKind.PrivateKey, result.Kind);
     }
 
     [Fact]

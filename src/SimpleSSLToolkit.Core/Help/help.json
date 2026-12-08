@@ -26,7 +26,7 @@
   "screen.convert": {
     "title": "Convert",
     "summary": "Change a certificate or key file from one format to another.",
-    "text": "Different servers and devices expect certificates in different file formats. Open any certificate or key file here; the toolkit works out what it is and offers the formats it can be converted to, with a short guide to which products use which format. You can also add the file to My certificates.",
+    "text": "Different servers and devices expect certificates in different file formats. Open any certificate or key file here, including SSH and PuTTY keys; the toolkit works out what it is and offers the formats it can be converted to, with a short guide to which products use which format. You can also add the file to My certificates.",
     "result": "A new file in the format you chose. The original file is left untouched."
   },
   "screen.selfsigned": {
@@ -70,6 +70,12 @@
     "text": "The folder where the toolkit keeps its certificates, private keys, pending requests and settings. It normally sits next to the program so you can copy the whole toolkit to another machine. If that location cannot be written to, a folder in your Windows user profile is used instead. Private keys in this folder are not encrypted, so treat it like a folder of passwords.",
     "when": "You cannot change this here. To move it, move the program itself.",
     "recommended": "Keep the toolkit on a machine and drive you trust."
+  },
+  "setting.cryptoLibrary": {
+    "title": "Key format library",
+    "text": "Certificates are handled by Windows itself, which Windows Update keeps patched. SSH and PuTTY keys, Ed25519 keys and old OpenSSL password protection are handled by a library called BouncyCastle, a copy of which is built into the toolkit. This shows which version is in use. To use a newer version without waiting for a new toolkit, place the official BouncyCastle.Cryptography.dll in a folder named lib inside the data folder and restart. It is used only if it is a genuine BouncyCastle file, is not older than the built-in copy and is from the same major version; otherwise the built-in copy is used and the reason is shown here.",
+    "when": "Replace it only if a security fix has been published for BouncyCastle and no newer toolkit is available.",
+    "recommended": "Leave the built-in copy in place."
   },
   "help.search": {
     "title": "Search help",
@@ -163,7 +169,7 @@
   },
   "convert.source": {
     "title": "Opening a file",
-    "text": "The toolkit reads the file and works out what it is from its contents, not its name, so a wrongly named file still works. It understands PEM text, binary DER, PFX/P12 and P7B certificate files, and PKCS#8, PKCS#1 and EC private keys. If a certificate and its key came as two separate files, paste or combine them into one text file first, or add the certificate to a pending request instead. Your original file is never changed.",
+    "text": "The toolkit reads the file and works out what it is from its contents, not its name, so a wrongly named file still works. It understands PEM text, binary DER, PFX/P12 and P7B certificate files, and private keys in PKCS#8, PKCS#1, EC, OpenSSH and PuTTY (PPK) form, including password-protected ones. If a certificate and its key came as two separate files, paste or combine them into one text file first, or add the certificate to a pending request instead. Your original file is never changed.",
     "when": "Use Choose file or drop the file for anything saved on disk. Use Paste text when you were sent the certificate as text in an email or web page.",
     "recommended": "Drop the file onto this screen."
   },
@@ -187,14 +193,14 @@
   },
   "convert.exportPassword": {
     "title": "Password for the new file",
-    "text": "Protects the private key inside the file you are saving. Anyone who has the file also needs this password to use the key. You will be asked for it when you import the file on the server. PFX files always need one; for PEM and key files it is optional because many servers cannot read a protected key.",
+    "text": "Protects the private key inside the file you are saving. Anyone who has the file also needs this password to use the key. You will be asked for it when you import the file on the server. PFX files always need one; for PEM and key files it is optional because many servers cannot read a protected key. SSH and PuTTY keys used by a person are usually protected; keys used by an unattended script usually are not.",
     "when": "Always set one for PFX. For PEM and key files, set one only if your server supports password-protected keys.",
     "recommended": "A password you will have to hand when importing. It cannot be recovered if forgotten."
   },
   "convert.legacy": {
-    "title": "Older protection for old systems",
-    "text": "PFX files normally protect their contents with modern AES encryption. Windows Server 2016 and earlier, Java 8 before update 301, and some older appliances cannot open those and report a wrong password or a corrupt file. This option uses the older 3DES and SHA-1 scheme they understand. It is weaker, so use it only when needed.",
-    "when": "Turn it on if the target system rejects the file with a password or format error although the password is correct.",
+    "title": "Readable by old systems",
+    "text": "PFX files normally protect their contents with modern AES encryption. Windows Server 2016 and earlier, Java 8 before update 301, and some older appliances cannot open those and report a wrong password or a corrupt file. This option uses the older 3DES and SHA-1 scheme they understand. For PuTTY keys it writes the older version 2 file, which PuTTY before 0.75 (2021) and older versions of WinSCP and FileZilla need. Both older forms are weaker, so use them only when needed.",
+    "when": "Turn it on if the target system rejects the file with a password or format error although the password is correct, or says the key file is too new.",
     "recommended": "Leave off."
   },
   "format.pfx": {
@@ -238,5 +244,23 @@
     "text": "The private key on its own in the older encoding, starting with -----BEGIN RSA PRIVATE KEY----- (PKCS#1) or -----BEGIN EC PRIVATE KEY-----. It is the same key as PKCS#8, written differently. It is saved without a password. Keep it secret.",
     "when": "Used by: older software and some appliances that reject the PKCS#8 form.",
     "recommended": "Choose this only if the PKCS#8 key file is rejected."
+  },
+  "format.openSsh": {
+    "title": "OpenSSH private key (.key)",
+    "text": "The private key in the format made by ssh-keygen, starting with -----BEGIN OPENSSH PRIVATE KEY-----. It is for logging in to servers over SSH, not for certificates. Any label the key had (such as user@machine) is kept. Keep it secret.",
+    "when": "Used by: the ssh command on Windows, Linux and macOS, Git, VS Code, and most SSH software other than PuTTY.",
+    "recommended": "Choose this when a PuTTY key needs to work with ssh, Git or another OpenSSH-based program."
+  },
+  "format.putty": {
+    "title": "PuTTY private key (.ppk)",
+    "text": "The private key in PuTTY's own format. PuTTY and the programs built on it cannot read OpenSSH or PEM keys directly, so they need this instead. Any label the key had is kept. Keep it secret.",
+    "when": "Used by: PuTTY, Pageant, WinSCP, FileZilla and TortoiseGit.",
+    "recommended": "Choose this when one of those programs asks for a private key file."
+  },
+  "format.sshPublic": {
+    "title": "SSH public key (.pub)",
+    "text": "The public half of the key as a single line of text, starting with ssh-rsa, ecdsa-sha2 or ssh-ed25519. It is safe to share. A server lets you log in with the private key once this line has been added to it.",
+    "when": "Used by: a server's authorized_keys file, and the SSH key settings of GitHub, GitLab, Azure and similar services.",
+    "recommended": "Choose this when a server or service asks for your SSH key. Never give it the private key."
   }
 }

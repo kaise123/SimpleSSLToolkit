@@ -86,7 +86,7 @@
 
                 <Expander Header="Advanced" IsVisible="{Binding ShowLegacy}">
                     <c:Field HelpId="convert.legacy">
-                        <CheckBox IsChecked="{Binding LegacyEncryption}" Content="Use older protection for old systems" />
+                        <CheckBox IsChecked="{Binding LegacyEncryption}" Content="Make the file readable by old systems" />
                     </c:Field>
                 </Expander>
             </StackPanel>

@@ -22,7 +22,9 @@ public partial class HomeViewModel(IReadOnlyList<PageViewModel> tasks, Action<Pa
 /// <summary>Stands in for a screen that a later milestone builds.</summary>
 public class PlaceholderViewModel(string helpId, int milestone) : PageViewModel(helpId)
 {
-    public string Notice { get; } = $"This screen is not built yet. It arrives in milestone {milestone} of the plan.";
+    public int Milestone { get; } = milestone;
+
+    public string Notice { get; } = "This screen is not built yet. It is planned for a later version of the toolkit.";
 }
 
 public sealed record ThemeOption(string Value, string Label);
@@ -53,6 +55,24 @@ public partial class SettingsViewModel : PageViewModel
     public partial ThemeOption SelectedTheme { get; set; }
 
     public string DataFolder => _services.DataDirectory;
+
+    /// <summary>Which copy of the BouncyCastle library is in use.</summary>
+    public string CryptoLibraryText
+    {
+        get
+        {
+            var info = SimpleSSLToolkit.Core.CryptoLibrary.Current;
+            return $"BouncyCastle {info.Version} " + (info.External ? "(replacement from the data folder)" : "(built in)");
+        }
+    }
+
+    /// <summary>Set when a replacement copy was found but refused.</summary>
+    public string? CryptoLibraryProblem =>
+        SimpleSSLToolkit.Core.CryptoLibrary.Current is { Rejected: { } reason, Path: var path }
+            ? $"A replacement was found at {path} but was not used. {reason}"
+            : null;
+
+    public bool HasCryptoLibraryProblem => CryptoLibraryProblem is not null;
 
     partial void OnSelectedThemeChanged(ThemeOption value)
     {
