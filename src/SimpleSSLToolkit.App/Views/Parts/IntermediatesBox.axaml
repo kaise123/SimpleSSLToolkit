@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.Parts.IntermediatesBox"
+             x:DataType="vm:IntermediatesInput">
+    <StackPanel Spacing="8">
+        <c:Field HelpId="chain.intermediates">
+            <TextBox Text="{Binding Text}" AcceptsReturn="True" TextWrapping="NoWrap" Height="110"
+                     FontFamily="Consolas,Menlo,DejaVu Sans Mono,Liberation Mono,monospace" FontSize="12"
+                     PlaceholderText="Paste them here, or choose their file below.&#10;-----BEGIN CERTIFICATE-----&#10;…" />
+        </c:Field>
+        <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Content="Choose intermediate file…" Command="{Binding ChooseFileCommand}" />
+            <Button Content="Empty the box" Command="{Binding ClearCommand}" IsVisible="{Binding HasText}" />
+        </StackPanel>
+        <Panel IsVisible="{Binding HasNote}">
+            <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Opacity="0.8" IsVisible="{Binding !NoteIsError}" />
+            <TextBlock Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding NoteIsError}"
+                       Foreground="{DynamicResource ErrorTextBrush}" />
+        </Panel>
+    </StackPanel>
+</UserControl>

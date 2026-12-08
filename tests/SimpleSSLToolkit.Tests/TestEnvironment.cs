@@ -53,10 +53,19 @@ public sealed class FakeInteraction : IInteraction
     public void OpenLink(string url) => OpenedLinks.Add(url);
 }
 
+/// <summary>Stands in for the intermediate certificates the operating system holds.</summary>
+public sealed class FakeKnownCertificates(params System.Security.Cryptography.X509Certificates.X509Certificate2[] certificates)
+    : SimpleSSLToolkit.Core.Formats.IKnownCertificates
+{
+    public IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> All() => certificates;
+}
+
 /// <summary>A complete app (minus the window) over a throwaway data folder.</summary>
 public sealed class TestEnvironment : IDisposable
 {
-    public TestEnvironment(Action<string>? prepareDataDirectory = null, bool withStore = true, SimpleSSLToolkit.Core.Updates.IWebFetcher? web = null)
+    public TestEnvironment(
+        Action<string>? prepareDataDirectory = null, bool withStore = true, SimpleSSLToolkit.Core.Updates.IWebFetcher? web = null,
+        SimpleSSLToolkit.Core.Formats.ITrustedRoots? trusted = null, SimpleSSLToolkit.Core.Formats.IKnownCertificates? known = null)
     {
         DataDirectory = Directory.CreateTempSubdirectory("sslkit-app-").FullName;
         prepareDataDirectory?.Invoke(DataDirectory);
@@ -68,6 +77,9 @@ public sealed class TestEnvironment : IDisposable
             SignatureRefusal = _ => null,
             LibrarySelfTest = (_, _) => Task.FromResult<string?>(null),
             AppVersion = new Version(0, 5, 0, 0),
+            // Nor depend on which intermediates this machine happens to hold.
+            KnownIntermediates = known ?? new FakeKnownCertificates(),
+            TrustedRoots = trusted ?? SimpleSSLToolkit.Core.Formats.SystemTrustedRoots.Instance,
         };
         Main = new MainViewModel(Services, Interaction);
     }

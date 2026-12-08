@@ -51,7 +51,17 @@ public sealed record StoredCertificate(
 /// <param name="Certificate">The finished certificate, now in the library.</param>
 /// <param name="RequestName">The pending request it completed.</param>
 /// <param name="InstalledInSystem">The key was held by Windows, so the certificate was installed there with it.</param>
-public sealed record CompletionResult(StoredCertificate Certificate, string RequestName, bool InstalledInSystem = false);
+public sealed record CompletionResult(StoredCertificate Certificate, string RequestName, bool InstalledInSystem = false)
+{
+    /// <summary>How many intermediates were found among certificates already on the computer.</summary>
+    public int FoundAutomatically { get; init; }
+
+    /// <summary>The user supplied intermediates, but none of them belongs to this certificate.</summary>
+    public bool SuppliedUnused { get; init; }
+
+    /// <summary>The issuer whose certificate is still missing, or null when the chain is complete.</summary>
+    public string? MissingIssuer { get; init; }
+}
 
 /// <summary>
 /// The toolkit's own collection, kept as ordinary files in the data folder:
@@ -120,16 +130,39 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
     /// with any intermediate certificates that came in the same file.
     /// </summary>
     /// <exception cref="CertificateInputException">The file is not a certificate, or matches no pending request.</exception>
-    public CompletionResult Complete(byte[] fileContent)
+    /// <param name="supplied">Intermediate certificates the user gave separately, for example the provider's "CA bundle" file.</param>
+    /// <param name="known">Certificates already on the computer, searched for any intermediate still missing.</param>
+    public CompletionResult Complete(
+        byte[] fileContent, IReadOnlyList<X509Certificate2>? supplied = null,
+        IEnumerable<X509Certificate2>? known = null, Formats.ITrustedRoots? trusted = null)
     {
         var certificates = CertificateFile.ReadCertificates(fileContent);
+        var mine = KnownCertificates();
+
+        // Everything that can go with the matched certificate: what came in its file, what the user
+        // added, and whatever on this computer is found to continue the chain.
+        (List<X509Certificate2> Others, CompletionResult Notes) Gather(X509Certificate2 match, string name)
+        {
+            var fromFile = certificates.Where(c => !ReferenceEquals(c, match)).ToList();
+            List<X509Certificate2> others = [.. fromFile, .. supplied ?? []];
+            var found = Formats.ChainBuilder.Extend(match, others, [.. mine, .. known ?? []], trusted);
+            others.AddRange(found);
+            var chain = OrderChain(match, others);
+            return (others, new CompletionResult(null!, name)
+            {
+                FoundAutomatically = found.Count,
+                SuppliedUnused = supplied is { Count: > 0 } && !supplied.Any(chain.Contains),
+                MissingIssuer = Formats.ChainBuilder.MissingIssuer(match, others, trusted),
+            });
+        }
+
         try
         {
             foreach (var pending in ListPending())
             {
                 if (pending.SystemKey is { } systemKey)
                 {
-                    if (CompleteInSystem(pending, systemKey, certificates) is { } installed)
+                    if (CompleteInSystem(pending, systemKey, certificates, Gather) is { } installed)
                         return installed;
                     continue;
                 }
@@ -142,14 +175,15 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
 
                 // Write the finished item first; only then remove the request, so a
                 // failure part-way never loses the private key.
-                var stored = WriteCertificate(match, keyPem, certificates.Where(c => !ReferenceEquals(c, match)));
+                var (others, notes) = Gather(match, pending.Name);
+                var stored = WriteCertificate(match, keyPem, others);
                 Directory.Delete(pending.Folder, recursive: true);
-                return new CompletionResult(stored, pending.Name);
+                return notes with { Certificate = stored };
             }
         }
         finally
         {
-            foreach (var certificate in certificates)
+            foreach (var certificate in certificates.Concat(mine))
                 certificate.Dispose();
         }
 
@@ -159,7 +193,9 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
             "If the request was made on another machine or with another tool, its private key is not in this toolkit.");
     }
 
-    private CompletionResult? CompleteInSystem(PendingRequest pending, SystemKeyReference systemKey, IReadOnlyList<X509Certificate2> certificates)
+    private CompletionResult? CompleteInSystem(
+        PendingRequest pending, SystemKeyReference systemKey, IReadOnlyList<X509Certificate2> certificates,
+        Func<X509Certificate2, string, (List<X509Certificate2> Others, CompletionResult Notes)> gather)
     {
         if (systemStore is null)
             return null;
@@ -179,10 +215,10 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
         if (match is null)
             return null;
 
-        var others = certificates.Where(c => !ReferenceEquals(c, match)).ToList();
+        var (others, notes) = gather(match, pending.Name);
         try
         {
-            systemStore.InstallForKey(match, systemKey, others);
+            systemStore.InstallForKey(match, systemKey, OrderChain(match, others));
         }
         catch (StoreAccessException e)
         {
@@ -192,7 +228,7 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
         // Keep a copy (without the key) so expiry warnings still cover it.
         var stored = WriteCertificate(match, null, others);
         Directory.Delete(pending.Folder, recursive: true);
-        return new CompletionResult(stored, pending.Name, InstalledInSystem: true);
+        return notes with { Certificate = stored, InstalledInSystem = true };
     }
 
     // ---- Certificates -----------------------------------------------------
@@ -246,6 +282,53 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
     /// <summary>The intermediate and root certificates stored with a certificate, nearest first.</summary>
     public static IReadOnlyList<X509Certificate2> LoadChain(StoredCertificate certificate) =>
         File.Exists(certificate.ChainPath) ? CertificateFile.ReadCertificates(File.ReadAllBytes(certificate.ChainPath)) : [];
+
+    /// <summary>
+    /// Adds intermediate certificates to one already in the library. Ones that are not part of
+    /// its chain are left out. Returns the item as it now is.
+    /// </summary>
+    public StoredCertificate AddIntermediates(StoredCertificate stored, IEnumerable<X509Certificate2> more)
+    {
+        using var certificate = CertificateFile.ReadCertificates(File.ReadAllBytes(stored.CertificatePath))[0];
+        var existing = LoadChain(stored);
+        try
+        {
+            var chain = OrderChain(certificate, [.. existing, .. more]);
+            if (chain.Count > 0)
+                File.WriteAllText(stored.ChainPath, CertificateFile.ToPem(chain));
+        }
+        finally
+        {
+            foreach (var one in existing)
+                one.Dispose();
+        }
+
+        return ReadCertificate(stored.Folder) ?? stored;
+    }
+
+    /// <summary>
+    /// Every certificate the library holds, with the chains stored beside them: the first place to
+    /// look for a missing issuer, above all for certificates issued by the user's own authority.
+    /// The caller disposes them.
+    /// </summary>
+    public List<X509Certificate2> KnownCertificates()
+    {
+        var all = new List<X509Certificate2>();
+        foreach (var stored in ListCertificates())
+        {
+            try
+            {
+                all.AddRange(CertificateFile.ReadCertificates(File.ReadAllBytes(stored.CertificatePath)));
+                all.AddRange(LoadChain(stored));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CertificateInputException)
+            {
+                // An unreadable item simply offers nothing.
+            }
+        }
+
+        return all;
+    }
 
     /// <summary>Newest first. Folders that cannot be read are skipped.</summary>
     public IReadOnlyList<StoredCertificate> ListCertificates() =>

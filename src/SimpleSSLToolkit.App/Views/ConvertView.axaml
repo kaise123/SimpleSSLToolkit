@@ -60,7 +60,28 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <!-- Put right what the warning is about, without leaving the screen -->
+            <Border IsVisible="{Binding CanAddIntermediates}" Padding="16" CornerRadius="8"
+                    Background="{DynamicResource SidebarBackgroundBrush}">
+                <StackPanel Spacing="12">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Add the missing intermediate certificates" />
+                        <c:HelpTip HelpId="chain.find" />
+                    </StackPanel>
+                    <TextBlock TextWrapping="Wrap" Text="Let the toolkit look for them, or put the ones your provider gave you in the box. Whatever is added is checked to belong to this certificate and is then included in what you save." />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="accent" Content="Find automatically" Command="{Binding FindIntermediatesCommand}" IsEnabled="{Binding IsNotSearching}" />
+                        <TextBlock Text="Looking…" VerticalAlignment="Center" Opacity="0.75" IsVisible="{Binding IsSearching}" />
+                    </StackPanel>
+                    <parts:IntermediatesBox DataContext="{Binding Intermediates}" />
+                    <Button Content="Add these to the certificate" Command="{Binding AddIntermediatesCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
         </StackPanel>
+
+        <TextBlock Text="{Binding IntermediatesNote}" TextWrapping="Wrap" Margin="0,0,0,20"
+                   Foreground="{DynamicResource SuccessTextBrush}" IsVisible="{Binding HasIntermediatesNote}" />
 
         <Border IsVisible="{Binding CanAddSecondFile}" Padding="16" CornerRadius="8" Margin="0,0,0,20"
                 BorderThickness="1" BorderBrush="{DynamicResource SidebarBackgroundBrush}">

@@ -295,9 +295,27 @@
   },
   "pending.complete": {
     "title": "Completing a request",
-    "text": "Your provider sends back a certificate file, usually ending in .crt, .cer, .pem or .p7b, or as text in an email. Give it to the toolkit by dropping the file here, choosing it, or copying the text and using Paste. The toolkit checks which waiting request it was issued for, joins it to that request's private key, and keeps any intermediate certificates that came in the same file.",
+    "text": "Your provider sends back a certificate file, usually ending in .crt, .cer, .pem or .p7b, or as text in an email. Give it to the toolkit by dropping the file here, choosing it, or copying the text and using Paste. The toolkit checks which waiting request it was issued for, joins it to that request's private key, and keeps any intermediate certificates that came in the same file. If the intermediates came as a separate file, open \"Add them first\" and put them in the box before giving the certificate, or drop all the files together. Any that are still missing are looked for among the certificates already on this computer.",
     "when": "Do this as soon as the certificate arrives. If the provider sends several files, use the one named after your domain.",
     "recommended": "Drop the file onto this screen."
+  },
+  "chain.intermediates": {
+    "title": "Intermediate certificates",
+    "text": "Most certificates are not signed by a root authority directly but by an intermediate authority in between. A server has to send those intermediate certificates along with its own, or many browsers, phones and programs will refuse the connection, even though it may look fine on your own machine. Providers supply them as a file called the CA bundle, chain or intermediate certificate, or as text on their website. Paste that text here, or choose the file and its contents are put in the box for you. Any format is accepted. Only certificates that really signed yours are used: each one is checked, and anything unrelated is left out.",
+    "when": "Fill it in when your provider sent more than one file, or when a warning says the intermediate certificate is missing.",
+    "recommended": "Use the bundle from the same provider and product as your certificate. You do not need to add the root certificate: devices already have it."
+  },
+  "chain.find": {
+    "title": "Find automatically",
+    "text": "The toolkit first looks for the missing intermediate among the certificates in My certificates and those your operating system already holds. If it is not there, it downloads it from the address written inside your certificate, which names where its issuer's certificate is published. This is the only thing sent over the internet: a request for that one public file. Authorities publish these over plain http, which is safe here because whatever arrives is only accepted if its key really made the signature on your certificate. The same is repeated up the chain until a root this computer trusts is reached.",
+    "when": "Use it whenever a warning says an intermediate certificate is missing. If it finds nothing, for example for a private authority or on a machine with no internet access, add the provider's file in the box instead.",
+    "recommended": "Try this first; it is quicker than searching the provider's website."
+  },
+  "library.chain": {
+    "title": "Intermediate certificates kept with this certificate",
+    "text": "The certificates that link yours to a root authority. They are stored beside the certificate and included automatically when you export it for a server. If the list is incomplete a warning is shown, and you can have the toolkit find the missing one or add it yourself.",
+    "when": "Check this before exporting a certificate for a public website.",
+    "recommended": "Leave nothing missing: an incomplete chain is the most common reason a new certificate is rejected by some devices but not others."
   },
   "library.details": {
     "title": "Certificate details",

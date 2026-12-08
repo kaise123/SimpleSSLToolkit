@@ -16,9 +16,16 @@ public sealed class FakeWeb : IWebFetcher
 
     public void Add(string url, string text) => Pages[url] = Encoding.UTF8.GetBytes(text);
 
-    public Task<byte[]> GetAsync(string url, int maxBytes, CancellationToken cancel = default)
+    /// <summary>Addresses asked for with plain http allowed.</summary>
+    public List<string> AskedAllowingHttp { get; } = [];
+
+    public Task<byte[]> GetAsync(string url, int maxBytes, bool allowHttp, CancellationToken cancel = default)
     {
         Asked.Add(url);
+        if (allowHttp)
+            AskedAllowingHttp.Add(url);
+        else if (!url.StartsWith("https://", StringComparison.Ordinal))
+            throw new DownloadException("Only secure (https) addresses are used for updates.");
         if (Failure is not null)
             throw Failure;
         return Pages.TryGetValue(url, out var content)

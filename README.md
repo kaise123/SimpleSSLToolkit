@@ -35,8 +35,8 @@ It needs a graphical desktop (X11, or Wayland through XWayland, which every main
 ## What it does
 
 - **Request a certificate:** create a request (CSR) and its private key with only the essential fields; the rest is in an optional Advanced window. The key can be kept in the toolkit or held by Windows.
-- **Pending requests:** drop in the certificate your provider sent back and it is matched to its key and completed. If Windows holds the key, the certificate is installed straight into the Windows Personal store.
-- **My certificates:** a library of your certificates with expiry warnings, export, install in Windows and delete.
+- **Pending requests:** drop in the certificate your provider sent back and it is matched to its key and completed. Intermediate certificates sent separately (the "CA bundle") can be pasted into a box, chosen as a file or dropped together with the certificate. If Windows holds the key, the certificate is installed straight into the Windows Personal store.
+- **My certificates:** a library of your certificates with expiry warnings, export, install in Windows and delete. It shows the intermediate certificates kept with each one and warns when one is missing.
 - **Convert:** open any certificate or key file (choose, drop or paste). The app works out what it is and offers the formats it can become, with a guide to which products use which:
   - certificates: PEM, DER, PFX/P12 (modern or old-style protection), P7B
   - private keys: PKCS#8, traditional RSA/EC, OpenSSH, PuTTY PPK (versions 2 and 3), with or without a password
@@ -44,6 +44,7 @@ It needs a graphical desktop (X11, or Wayland through XWayland, which every main
   - reads old OpenSSL password-protected keys and Ed25519 keys
   - joins a certificate and its key from two separate files (for example `.crt` and `.key` into a PFX), checking that they belong together
   - **quick exports** that write the set of files one kind of server wants and show the configuration lines to use: Windows / IIS (one PFX), Apache (certificate, key, chain), Nginx (full chain, key), HAProxy (one PEM)
+  - **missing intermediates put right on the spot:** wherever one is missing (the export warning, My certificates), paste or choose the provider's file, or press "Find automatically": the toolkit looks among the certificates it and the system already hold, then downloads the issuer from the address written inside the certificate. Anything added is accepted only if it really signed the certificate below it
   - **checks before saving:** warns when the intermediate certificate is missing, when a root certificate is included that should not be, when unrelated certificates are in the file, when a certificate has expired and when the key does not match
 - **Name, names covered and expiry first:** wherever a certificate is shown, its Common Name, its Subject Alternative Names and its expiry date are large and bold, with the time left.
 - **Self-signed certificate:** one short form; everything else is optional.
@@ -100,7 +101,7 @@ To run from source: `dotnet run --project src/SimpleSSLToolkit.App`.
 
 - Every screen has a header and every input sits in a `Field` with an "i" button; every help ID used has an entry in `help.json`. Adding an option without help text fails the build.
 - All use of BouncyCastle goes through `Formats/BouncyCastleBridge.cs`, so the replaceable library has one small surface. `SelfTests.cs` checks that surface against published test vectors; `SimpleSSLToolkit --selftest <folder> <version>` runs it against a library in a folder and exits with 0 on success.
-- Tests never use the internet: downloads go through `IWebFetcher`.
+- Tests never use the internet: downloads go through `IWebFetcher`. The app itself goes online only when a button is pressed: the two update checks in Settings and "Find automatically" for a missing intermediate.
 
 ### Making a release
 

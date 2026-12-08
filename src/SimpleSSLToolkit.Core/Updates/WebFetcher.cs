@@ -13,12 +13,19 @@ public sealed class DownloadException(string message, bool notFound = false, Exc
 public interface IWebFetcher
 {
     /// <exception cref="DownloadException">Anything that stops the download.</exception>
-    Task<byte[]> GetAsync(string url, int maxBytes, CancellationToken cancel = default);
+    Task<byte[]> GetAsync(string url, int maxBytes, CancellationToken cancel = default) => GetAsync(url, maxBytes, allowHttp: false, cancel);
+
+    /// <param name="allowHttp">
+    /// Accept a plain http address. Only for certificates, which authorities publish that way and
+    /// which are checked by their signature afterwards; never for anything that will be run.
+    /// </param>
+    /// <exception cref="DownloadException">Anything that stops the download.</exception>
+    Task<byte[]> GetAsync(string url, int maxBytes, bool allowHttp, CancellationToken cancel = default);
 }
 
 /// <summary>
-/// HTTPS only. The toolkit contacts the internet solely when the user presses
-/// an update button, and sends nothing but the request itself.
+/// HTTPS only, except for fetching a published certificate. The toolkit contacts the
+/// internet solely when the user presses a button, and sends nothing but the request itself.
 /// </summary>
 public sealed class HttpWebFetcher : IWebFetcher
 {
@@ -35,10 +42,12 @@ public sealed class HttpWebFetcher : IWebFetcher
         return client;
     }
 
-    public async Task<byte[]> GetAsync(string url, int maxBytes, CancellationToken cancel = default)
+    public Task<byte[]> GetAsync(string url, int maxBytes, CancellationToken cancel = default) => GetAsync(url, maxBytes, allowHttp: false, cancel);
+
+    public async Task<byte[]> GetAsync(string url, int maxBytes, bool allowHttp, CancellationToken cancel = default)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-            throw new DownloadException("Only secure (https) addresses are used for updates.");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && !(allowHttp && uri.Scheme == Uri.UriSchemeHttp)))
+            throw new DownloadException(allowHttp ? "That is not a web address." : "Only secure (https) addresses are used for updates.");
 
         try
         {
@@ -47,7 +56,7 @@ public sealed class HttpWebFetcher : IWebFetcher
                 throw new DownloadException($"{uri.Host} has nothing at that address.", notFound: true);
             if (!response.IsSuccessStatusCode)
                 throw new DownloadException($"{uri.Host} answered with an error ({(int)response.StatusCode}).");
-            if (response.RequestMessage?.RequestUri is { } final && final.Scheme != Uri.UriSchemeHttps)
+            if (!allowHttp && response.RequestMessage?.RequestUri is { } final && final.Scheme != Uri.UriSchemeHttps)
                 throw new DownloadException("The download was redirected to an insecure address and was stopped.");
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);

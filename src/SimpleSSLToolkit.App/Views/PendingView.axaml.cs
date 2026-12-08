@@ -29,13 +29,16 @@ public partial class PendingView : UserControl
         if (files is null)
             return;
 
-        // Try each dropped file; providers often send the certificate and a CA bundle together.
+        // Providers often send the certificate and a CA bundle together: one of the dropped
+        // files completes the request and the others are taken as its intermediate certificates.
+        var contents = new System.Collections.Generic.List<byte[]>();
         foreach (var item in files)
         {
             if (item is Avalonia.Platform.Storage.IStorageFile file)
-                await viewModel.CompleteAsync((await WindowInteraction.ReadAsync(file)).Content);
-            if (viewModel.JustCompleted)
-                break;
+                contents.Add((await WindowInteraction.ReadAsync(file)).Content);
         }
+
+        if (contents.Count > 0)
+            await viewModel.CompleteAsync(contents);
     }
 }

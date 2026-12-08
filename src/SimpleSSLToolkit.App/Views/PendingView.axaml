@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
              xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             xmlns:parts="using:SimpleSSLToolkit.App.Views.Parts"
              x:Class="SimpleSSLToolkit.App.Views.PendingView"
              x:DataType="vm:PendingViewModel">
     <StackPanel MaxWidth="760" HorizontalAlignment="Left">
@@ -31,6 +32,13 @@
                     <c:HelpTip HelpId="pending.complete" />
                 </StackPanel>
                 <TextBlock TextWrapping="Wrap" Text="Drop the file anywhere on this screen, or use a button. The toolkit works out which request it belongs to." />
+                <Expander Header="Did your provider send intermediate certificates too? Add them first (optional)" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="10">
+                        <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                                   Text="Often a separate file called the CA bundle, chain or intermediate. Put it in the box, then give the certificate itself below. Dropping all the files onto this screen together does the same. If you add nothing, the toolkit still uses any it already has." />
+                        <parts:IntermediatesBox DataContext="{Binding Intermediates}" />
+                    </StackPanel>
+                </Expander>
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <Button Classes="accent" Content="Choose certificate file…" Command="{Binding ChooseFileCommand}" />
                     <Button Content="Paste certificate text" Command="{Binding PasteCommand}" />

@@ -3,6 +3,8 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -91,6 +93,29 @@ public partial class ConvertViewModel(
     private byte[]? _sourceBytes;
     private FileContents? _contents;
     private bool _fromLibrary;
+
+    // The library item that is open, so intermediates added here are kept there too.
+    private StoredCertificate? _stored;
+
+    private ITrustedRoots Roots => trustedRoots ?? services.TrustedRoots;
+
+    /// <summary>Intermediate certificates to add to the certificate that is open.</summary>
+    public IntermediatesInput Intermediates { get; } = new(interaction);
+
+    /// <summary>An intermediate is missing, so adding one is offered beside the warning.</summary>
+    [ObservableProperty]
+    public partial bool CanAddIntermediates { get; set; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotSearching))]
+    public partial bool IsSearching { get; set; }
+
+    public bool IsNotSearching => !IsSearching;
+
+    /// <summary>What was just added, shown where the warning was so it is not missed.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasIntermediatesNote))]
+    public partial string? IntermediatesNote { get; set; }
+
+    public bool HasIntermediatesNote => IntermediatesNote is not null;
 
     // A second file being joined to the first: its bytes are kept while its password is asked for.
     private byte[]? _secondBytes;
@@ -182,8 +207,11 @@ public partial class ConvertViewModel(
         await InspectAsync(password: null);
     }
 
-    public Task LoadFromLibraryAsync(StoredCertificate certificate) =>
-        LoadAsync($"{certificate.Name} (from My certificates)", LibraryStore.ReadAsPem(certificate), fromLibrary: true);
+    public async Task LoadFromLibraryAsync(StoredCertificate certificate)
+    {
+        await LoadAsync($"{certificate.Name} (from My certificates)", LibraryStore.ReadAsPem(certificate), fromLibrary: true);
+        _stored = certificate;
+    }
 
     private async Task InspectAsync(string? password)
     {
@@ -205,12 +233,14 @@ public partial class ConvertViewModel(
             : contents.Problem;
 
         Headline = contents.Certificate is { } main ? CertificateHeadline.From(main, _clock.GetUtcNow()) : null;
-        _chain = ChainCheck.Analyse(contents, trustedRoots, _clock);
+        _chain = ChainCheck.Analyse(contents, Roots, _clock);
         Findings.Clear();
         // A key that does not match is already said beside the key itself.
         foreach (var finding in _chain.Findings)
             Findings.Add(finding);
         HasFindings = Findings.Count > 0;
+        CanAddIntermediates = contents.Certificate is not null
+                              && _chain.Findings.Any(f => f.Issue is ChainIssue.MissingIntermediate or ChainIssue.ChainStopsShort);
         IncludeRoot = _chain.HasRoot && !_chain.RootIsTrusted;
         CanQuickExport = Exporter.CanUsePresets(contents);
         QuickSetup = null;
@@ -232,6 +262,109 @@ public partial class ConvertViewModel(
         CanAddSecondFile = !_fromLibrary && !locked && contents.RequestPem is null
                            && ((contents.Certificate is not null && !contents.HasPrivateKey)
                                || (contents.Certificate is null && contents.PrivateKey is not null));
+    }
+
+    // ---- Adding the intermediate certificates that are missing ---------------
+
+    [RelayCommand]
+    private void AddIntermediates()
+    {
+        if (_contents is not { Certificate: { } certificate } contents)
+            return;
+
+        ErrorMessage = null;
+        StatusMessage = null;
+        IntermediatesNote = null;
+        IReadOnlyList<X509Certificate2> typed;
+        try
+        {
+            typed = Intermediates.Read();
+        }
+        catch (CertificateInputException e)
+        {
+            ErrorMessage = e.Message;
+            return;
+        }
+
+        try
+        {
+            if (typed.Count == 0)
+            {
+                ErrorMessage = "Put the intermediate certificates in the box first: paste their text or choose their file.";
+                return;
+            }
+
+            var useful = ChainBuilder.Extend(certificate, contents.Others, typed, Roots);
+            if (useful.Count == 0)
+            {
+                ErrorMessage = $"None of those is the certificate of \"{ChainBuilder.MissingIssuer(certificate, contents.Others, Roots)}\", which is the one that is missing, so nothing was added. Check that the file is the intermediate (CA bundle) from this certificate's provider.";
+                return;
+            }
+
+            ApplyIntermediates(useful, "Added " + string.Join(", ", useful.Select(c => $"\"{CertificateInfo.DisplayName(c.SubjectName)}\"")) + ".");
+        }
+        finally
+        {
+            foreach (var one in typed)
+                one.Dispose();
+        }
+    }
+
+    /// <summary>Looks on this computer, then downloads from the address the certificate names for its issuer.</summary>
+    [RelayCommand]
+    private async Task FindIntermediatesAsync()
+    {
+        if (_contents is not { Certificate: { } certificate } contents || IsSearching)
+            return;
+
+        ErrorMessage = null;
+        StatusMessage = null;
+        IntermediatesNote = null;
+        IsSearching = true;
+        try
+        {
+            var search = await services.FindIntermediatesAsync(certificate, contents.Others, Roots);
+            try
+            {
+                if (!ReferenceEquals(_contents, contents))
+                    return; // Something else was opened meanwhile.
+
+                if (search.Added.Count > 0)
+                    ApplyIntermediates(search.Added, search.Message);
+                else
+                    ErrorMessage = search.Message;
+            }
+            finally
+            {
+                foreach (var one in search.Added)
+                    one.Dispose();
+            }
+        }
+        finally
+        {
+            IsSearching = false;
+        }
+    }
+
+    private void ApplyIntermediates(IReadOnlyList<X509Certificate2> added, string message)
+    {
+        var kept = "";
+        if (_stored is { } stored)
+        {
+            try
+            {
+                _stored = services.Library.AddIntermediates(stored, added);
+                kept = " They are now kept with it in My certificates too.";
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                kept = $" They could not be kept in My certificates ({e.Message}), so add them there as well.";
+            }
+        }
+
+        Show(FileInspector.WithCertificates(_contents!, added));
+        Intermediates.Clear();
+        IntermediatesNote = message + " They are included in whatever you save from here." + kept;
     }
 
     // ---- A certificate and its key in two files ---------------------------
@@ -367,6 +500,10 @@ public partial class ConvertViewModel(
         _contents?.Dispose();
         _contents = null;
         _sourceBytes = null;
+        _stored = null;
+        IntermediatesNote = null;
+        Intermediates.Clear();
+        CanAddIntermediates = false;
         _chain = ChainReport.Empty;
         Headline = null;
         Findings.Clear();

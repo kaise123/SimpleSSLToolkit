@@ -1,6 +1,9 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -74,6 +77,9 @@ public partial class PendingViewModel(ToolkitServices services, IInteraction int
 
     public bool HasStatus => StatusMessage is not null;
 
+    /// <summary>Intermediate certificates to keep with the certificate that is about to be given.</summary>
+    public IntermediatesInput Intermediates { get; } = new(interaction);
+
     public override void OnShown()
     {
         StatusMessage = null;
@@ -112,34 +118,109 @@ public partial class PendingViewModel(ToolkitServices services, IInteraction int
     }
 
     /// <summary>Tries the file against every pending request and completes the one it belongs to.</summary>
-    public async Task CompleteAsync(byte[] fileContent)
+    public Task CompleteAsync(byte[] fileContent) => CompleteAsync([fileContent]);
+
+    /// <summary>
+    /// The same for several files given together, as providers send them: one is the certificate
+    /// and the rest (a "CA bundle") are taken as its intermediate certificates.
+    /// </summary>
+    public async Task CompleteAsync(IReadOnlyList<byte[]> files)
     {
+        JustCompleted = false;
+        IReadOnlyList<X509Certificate2> typed;
         try
         {
-            var result = await Task.Run(() => services.Library.Complete(fileContent));
-            var chain = result.Certificate.ChainLength switch
-            {
-                0 => "",
-                1 => " The intermediate certificate that came with it was kept too.",
-                var n => $" The {n} intermediate certificates that came with it were kept too.",
-            };
-            Report(result.InstalledInSystem
-                ? $"Done. The certificate for {result.RequestName} is installed in the Windows Personal store with its private key, ready for IIS and other Windows software. A copy without the key is in My certificates so you are warned before it expires.{chain}"
-                : $"Done. The certificate for {result.RequestName} is complete and is now in My certificates with its private key.{chain}");
-            JustCompleted = true;
+            typed = Intermediates.Read();
         }
         catch (CertificateInputException e)
         {
             Report(e.Message, isError: true);
+            return;
+        }
+
+        string? problem = null;
+        try
+        {
+            for (var i = 0; i < files.Count; i++)
+            {
+                var main = files[i];
+                var companions = files.Where((_, index) => index != i).SelectMany(CertificatesIn).ToList();
+                try
+                {
+                    var result = await Task.Run(() => services.Library.Complete(
+                        main, [.. typed, .. companions], services.KnownIntermediates.All(), services.TrustedRoots));
+                    Report((result.InstalledInSystem
+                        ? $"Done. The certificate for {result.RequestName} is installed in the Windows Personal store with its private key, ready for IIS and other Windows software. A copy without the key is in My certificates so you are warned before it expires."
+                        : $"Done. The certificate for {result.RequestName} is complete and is now in My certificates with its private key.") + ChainNote(result));
+                    JustCompleted = true;
+                    Intermediates.Clear();
+                    break;
+                }
+                catch (CertificateInputException e)
+                {
+                    problem ??= e.Message;
+                }
+                finally
+                {
+                    foreach (var one in companions)
+                        one.Dispose();
+                }
+            }
+
+            if (!JustCompleted && problem is not null)
+                Report(problem, isError: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Report($"The certificate could not be saved to the data folder: {e.Message}", isError: true);
         }
+        finally
+        {
+            foreach (var one in typed)
+                one.Dispose();
+        }
 
         Reload();
     }
 
+    private static IReadOnlyList<X509Certificate2> CertificatesIn(byte[] content)
+    {
+        try
+        {
+            return CertificateFile.ReadCertificates(content);
+        }
+        catch (CertificateInputException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>What happened about the intermediate certificates, added to the "done" message.</summary>
+    private static string ChainNote(CompletionResult result)
+    {
+        var count = result.Certificate.ChainLength;
+        var note = count switch
+        {
+            0 => "",
+            1 => " Its intermediate certificate was kept with it",
+            _ => $" Its {count} intermediate certificates were kept with it",
+        };
+        if (count > 0)
+            note += result.FoundAutomatically switch
+            {
+                0 => ".",
+                var n when n == count => count == 1 ? ": it was found among the certificates already on this computer." : ": they were found among the certificates already on this computer.",
+                var n => $"; {n} of them found among the certificates already on this computer.",
+            };
+
+        if (result.SuppliedUnused)
+            note += " The intermediate certificates you added do not belong to this certificate, so they were left out.";
+
+        if (result.MissingIssuer is { } missing)
+            note += $" One thing is still missing: the intermediate certificate of \"{missing}\". Servers need to send it with yours. Open My certificates to add it, or to have the toolkit look for it.";
+
+        return note;
+    }
     [RelayCommand]
     private async Task ChooseFileAsync()
     {

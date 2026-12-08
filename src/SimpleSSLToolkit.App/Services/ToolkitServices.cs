@@ -41,6 +41,36 @@ public sealed class ToolkitServices
     /// <summary>Writes the standard choices to defaults.json. They are already in effect: every screen shares this one object.</summary>
     public void SaveDefaults() => new DefaultsStore(DataDirectory).Save(Defaults);
 
+    // ---- Intermediate certificates ----------------------------------------
+
+    /// <summary>The roots this computer trusts: a chain that reaches one of them is complete.</summary>
+    public SimpleSSLToolkit.Core.Formats.ITrustedRoots TrustedRoots { get; init; } = SimpleSSLToolkit.Core.Formats.SystemTrustedRoots.Instance;
+
+    /// <summary>Intermediate certificates the operating system already holds.</summary>
+    public SimpleSSLToolkit.Core.Formats.IKnownCertificates KnownIntermediates { get; init; } = SimpleSSLToolkit.Core.Formats.SystemIntermediates.Instance;
+
+    /// <summary>
+    /// Looks for a certificate's missing intermediates: in My certificates, in the system's own
+    /// store, and then by downloading from the address the certificate names for its issuer.
+    /// </summary>
+    public async System.Threading.Tasks.Task<SimpleSSLToolkit.Core.Formats.ChainSearch> FindIntermediatesAsync(
+        System.Security.Cryptography.X509Certificates.X509Certificate2 certificate,
+        IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2> have,
+        SimpleSSLToolkit.Core.Formats.ITrustedRoots? trusted = null)
+    {
+        var mine = Library.KnownCertificates();
+        try
+        {
+            return await System.Threading.Tasks.Task.Run(() => SimpleSSLToolkit.Core.Formats.ChainBuilder.FindAsync(
+                certificate, have, [.. mine, .. KnownIntermediates.All()], Web, trusted ?? TrustedRoots));
+        }
+        finally
+        {
+            foreach (var one in mine)
+                one.Dispose();
+        }
+    }
+
     // ---- Updates ----------------------------------------------------------
 
     public SimpleSSLToolkit.Core.Updates.IWebFetcher Web { get; init; } = new SimpleSSLToolkit.Core.Updates.HttpWebFetcher();

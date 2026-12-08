@@ -111,6 +111,40 @@ public static partial class FileInspector
         return Build(certificates.Kind, CombinedName, copies, KeyTools.ToPortable(key));
     }
 
+    /// <summary>
+    /// The same contents with more certificates beside the main one, sorted into its chain.
+    /// The input is left untouched and can be disposed afterwards.
+    /// </summary>
+    public static FileContents WithCertificates(FileContents contents, IEnumerable<X509Certificate2> more)
+    {
+        if (contents.Certificate is not { } main)
+            throw new CertificateInputException("File", "There is no certificate open to add intermediate certificates to.");
+
+        var copies = new[] { main }.Concat(contents.Others).Concat(more)
+            .DistinctBy(c => c.Thumbprint)
+            .Select(c => X509CertificateLoader.LoadCertificate(c.RawData)).ToList();
+        var key = contents.PrivateKey is { } held ? KeyTools.ToPortable(held) : null;
+
+        // Keep the same main certificate even when it has no key to pick it out by.
+        var built = Build(contents.Kind, contents.FormatName, copies, key, edKey: contents.EdKey, comment: contents.KeyComment);
+        if (built.Certificate is { } picked && picked.Thumbprint == main.Thumbprint)
+            return built;
+
+        var same = copies.First(c => c.Thumbprint == main.Thumbprint);
+        var others = copies.Where(c => !ReferenceEquals(c, same)).ToList();
+        var chain = LibraryStore.OrderChain(same, others);
+        return new FileContents
+        {
+            Kind = built.Kind,
+            FormatName = built.FormatName,
+            Certificate = same,
+            Others = [.. chain, .. others.Where(c => !chain.Contains(c))],
+            PrivateKey = built.PrivateKey,
+            EdKey = built.EdKey,
+            KeyComment = built.KeyComment,
+        };
+    }
+
     public static FileContents Inspect(byte[] content, string? password = null)
     {
         if (string.IsNullOrEmpty(password))

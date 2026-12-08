@@ -6,7 +6,10 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SimpleSSLToolkit.App.Services;
+using SimpleSSLToolkit.Core.Certificates;
+using SimpleSSLToolkit.Core.Formats;
 using SimpleSSLToolkit.Core.Library;
+using System.Security.Cryptography.X509Certificates;
 
 namespace SimpleSSLToolkit.App.ViewModels;
 
@@ -115,7 +118,172 @@ public partial class LibraryViewModel(ToolkitServices services, IInteraction int
         Selected = Items.FirstOrDefault(i => i.Certificate.Id == keep) ?? Items.FirstOrDefault();
     }
 
-    partial void OnSelectedChanged(LibraryItemViewModel? value) => IsConfirmingDelete = false;
+    partial void OnSelectedChanged(LibraryItemViewModel? value)
+    {
+        IsConfirmingDelete = false;
+        Intermediates.Clear();
+        ChainMessage = null;
+        RefreshChain();
+    }
+
+    // ---- Intermediate certificates ------------------------------------------
+
+    /// <summary>Intermediate certificates to add to the selected certificate.</summary>
+    public IntermediatesInput Intermediates { get; } = new(interaction);
+
+    /// <summary>What is stored with the selected certificate, in a sentence.</summary>
+    [ObservableProperty]
+    public partial string ChainText { get; set; } = "";
+
+    /// <summary>Why the chain is incomplete; null when nothing is missing.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ChainIsIncomplete))]
+    public partial string? ChainWarning { get; set; }
+
+    public bool ChainIsIncomplete => ChainWarning is not null;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasChainMessage))]
+    public partial string? ChainMessage { get; set; }
+
+    [ObservableProperty]
+    public partial bool ChainMessageIsError { get; set; }
+
+    public bool HasChainMessage => ChainMessage is not null;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsNotSearching))]
+    public partial bool IsSearching { get; set; }
+
+    public bool IsNotSearching => !IsSearching;
+
+    /// <summary>The selected certificate and its stored chain, loaded for a moment's work.</summary>
+    private T? WithChain<T>(Func<StoredCertificate, X509Certificate2, IReadOnlyList<X509Certificate2>, T> work)
+    {
+        if (Selected is not { } item)
+            return default;
+
+        IReadOnlyList<X509Certificate2> loaded = [];
+        try
+        {
+            loaded = [.. CertificateFile.ReadCertificates(File.ReadAllBytes(item.Certificate.CertificatePath)), .. LibraryStore.LoadChain(item.Certificate)];
+            return work(item.Certificate, loaded[0], [.. loaded.Skip(1)]);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CertificateInputException)
+        {
+            return default;
+        }
+        finally
+        {
+            foreach (var one in loaded)
+                one.Dispose();
+        }
+    }
+
+    private void RefreshChain()
+    {
+        var (text, warning) = WithChain((_, certificate, chain) =>
+        {
+            var names = string.Join(", ", chain.Select(c => CertificateInfo.DisplayName(c.SubjectName)));
+            var missing = ChainBuilder.MissingIssuer(certificate, chain, services.TrustedRoots);
+            var stored = chain.Count switch
+            {
+                0 when CertificateInfo.IsSelfSigned(certificate) => "None needed: this certificate is self-signed.",
+                0 when missing is null => "None needed: this certificate was issued directly by a root this computer trusts.",
+                0 => "None stored.",
+                1 => $"1 stored: {names}",
+                var n => $"{n} stored, nearest first: {names}",
+            };
+            return (stored, missing is null
+                ? null
+                : $"The certificate of \"{missing}\", which issued {(chain.Count == 0 ? "this certificate" : "the last of those")}, is missing. " +
+                  "A server must send it along with your certificate, or many browsers, phones and programs will not trust it. Let the toolkit look for it, or add it below.");
+        });
+        ChainText = text ?? "";
+        ChainWarning = warning;
+    }
+
+    private void ShowChainResult(string message, bool isError)
+    {
+        var id = Selected?.Certificate.Id;
+        Reload(); // Selecting again clears the message, so it is set afterwards.
+        if (Selected?.Certificate.Id == id)
+        {
+            ChainMessage = message;
+            ChainMessageIsError = isError;
+        }
+    }
+
+    [RelayCommand]
+    private void AddIntermediates()
+    {
+        ChainMessage = null;
+        IReadOnlyList<X509Certificate2> typed;
+        try
+        {
+            typed = Intermediates.Read();
+        }
+        catch (CertificateInputException e)
+        {
+            (ChainMessage, ChainMessageIsError) = (e.Message, true);
+            return;
+        }
+
+        try
+        {
+            if (typed.Count == 0)
+            {
+                (ChainMessage, ChainMessageIsError) = ("Put the intermediate certificates in the box first: paste their text or choose their file.", true);
+                return;
+            }
+
+            var result = WithChain((stored, certificate, chain) =>
+            {
+                var useful = ChainBuilder.Extend(certificate, chain, typed, services.TrustedRoots);
+                if (useful.Count == 0)
+                    return ($"None of those is the certificate of \"{ChainBuilder.MissingIssuer(certificate, chain, services.TrustedRoots)}\", which is the one that is missing, so nothing was added. Check that the file is the intermediate (CA bundle) from this certificate's provider.", true);
+
+                services.Library.AddIntermediates(stored, useful);
+                return ("Added " + string.Join(", ", useful.Select(c => $"\"{CertificateInfo.DisplayName(c.SubjectName)}\"")) + ". It is kept with the certificate and included when you export it.", false);
+            });
+            Intermediates.Clear();
+            ShowChainResult(result.Item1 ?? "The certificate's files could not be read.", result.Item1 is null || result.Item2);
+        }
+        finally
+        {
+            foreach (var one in typed)
+                one.Dispose();
+        }
+    }
+
+    /// <summary>Looks on this computer, then downloads from the address the certificate names for its issuer.</summary>
+    [RelayCommand]
+    private async System.Threading.Tasks.Task FindIntermediatesAsync()
+    {
+        if (Selected is not { } item || IsSearching)
+            return;
+
+        IsSearching = true;
+        ChainMessage = null;
+        IReadOnlyList<X509Certificate2> loaded = [];
+        try
+        {
+            loaded = [.. CertificateFile.ReadCertificates(File.ReadAllBytes(item.Certificate.CertificatePath)), .. LibraryStore.LoadChain(item.Certificate)];
+            var search = await services.FindIntermediatesAsync(loaded[0], [.. loaded.Skip(1)]);
+            if (search.Added.Count > 0)
+                services.Library.AddIntermediates(item.Certificate, search.Added);
+            foreach (var one in search.Added)
+                one.Dispose();
+            ShowChainResult(search.Message, isError: !search.Complete);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CertificateInputException)
+        {
+            (ChainMessage, ChainMessageIsError) = ($"The certificate's files could not be read or changed: {e.Message}", true);
+        }
+        finally
+        {
+            foreach (var one in loaded)
+                one.Dispose();
+            IsSearching = false;
+        }
+    }
 
     [RelayCommand]
     private void ShowFiles()
