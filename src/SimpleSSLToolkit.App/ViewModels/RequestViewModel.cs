@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -152,9 +153,9 @@ public static class FileNames
     /// <summary>A safe file name from a certificate name, e.g. "*.example.com" gives "wildcard.example.com.csr".</summary>
     public static string For(string name, string extension)
     {
-        var cleaned = name.Replace("*", "wildcard");
-        foreach (var c in Path.GetInvalidFileNameChars())
-            cleaned = cleaned.Replace(c, '-');
+        // The same on every system, so a file saved on Linux can be copied to Windows:
+        // Linux itself would allow everything here but the slash.
+        var cleaned = string.Concat(name.Replace("*", "wildcard").Select(c => c < ' ' || "\"<>|:?\\/".Contains(c) ? '-' : c));
         cleaned = cleaned.Trim(' ', '.', '-');
         return (cleaned.Length == 0 ? "certificate" : cleaned) + "." + extension;
     }

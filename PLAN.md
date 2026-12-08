@@ -1,6 +1,6 @@
 # SimpleSSLToolkit: implementation plan
 
-A simple, self-contained Windows GUI for everyday certificate work. Linux support is a later goal.
+A simple, self-contained GUI for everyday certificate work, first for Windows and since 1.2.0 for Linux too.
 
 ## Decisions
 

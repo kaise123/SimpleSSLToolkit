@@ -404,7 +404,8 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
     private static void DeleteFolder(string root, string id)
     {
         // The id is a folder name; never let it point anywhere else.
-        if (string.IsNullOrWhiteSpace(id) || id != Path.GetFileName(id) || id is "." or "..")
+        // Both kinds of slash are refused on every system, though Linux treats only one as a separator.
+        if (string.IsNullOrWhiteSpace(id) || id.AsSpan().IndexOfAny('/', '\\', ':') >= 0 || id != Path.GetFileName(id) || id is "." or "..")
             throw new ArgumentException("Not a valid item id.", nameof(id));
 
         var folder = Path.Combine(root, id);
