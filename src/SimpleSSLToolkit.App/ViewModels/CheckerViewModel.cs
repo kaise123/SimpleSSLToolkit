@@ -68,6 +68,7 @@ public partial class CheckerViewModel(
         new(ServiceKind.Ldap, StartTls.Describe(ServiceKind.Ldap)),
         new(ServiceKind.Postgres, StartTls.Describe(ServiceKind.Postgres)),
         new(ServiceKind.Rdp, StartTls.Describe(ServiceKind.Rdp)),
+        new(ServiceKind.Veeam, StartTls.Describe(ServiceKind.Veeam)),
     ];
 
     public ObservableCollection<RecentOption> Recent { get; } = [];

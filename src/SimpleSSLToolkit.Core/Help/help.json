@@ -482,12 +482,12 @@
   "checker.port": {
     "title": "Port",
     "text": "The port number the service listens on, from 1 to 65535. Any port can be checked.",
-    "when": "Common ports: 443 websites (HTTPS), 8443 and 9443 management pages, 25 and 587 mail sending (SMTP), 465 mail sending with TLS from the start, 993 IMAP, 995 POP3, 143 and 110 mail with STARTTLS, 636 LDAPS, 389 LDAP, 990 and 21 FTP, 3389 Remote Desktop, 5432 PostgreSQL. Microsoft SQL Server (1433) and MySQL (3306) cannot be checked: they wrap TLS inside their own protocols.",
+    "when": "Common ports: 443 websites (HTTPS), 8443 and 9443 management pages, 25 and 587 mail sending (SMTP), 465 mail sending with TLS from the start, 993 IMAP, 995 POP3, 143 and 110 mail with STARTTLS, 636 LDAPS, 389 LDAP, 990 and 21 FTP, 3389 Remote Desktop, 5432 PostgreSQL, 6180 a Veeam Cloud Connect gateway. Microsoft SQL Server (1433) and MySQL (3306) cannot be checked: they wrap TLS inside their own protocols.",
     "recommended": "443 for a website."
   },
   "checker.service": {
     "title": "Service",
-    "text": "How the service gets to TLS. Most services, including HTTPS, start TLS straight away. Some begin in plain text and only switch to TLS after being asked, known as STARTTLS; for those the toolkit first has to speak a little of the service's own language. Left on \"Work it out from the port\", the well-known ports are recognised: 25, 587 and 2525 as SMTP, 143 as IMAP, 110 as POP3, 21 as FTP, 389 and 3268 as LDAP, 5432 as PostgreSQL and 3389 as Remote Desktop. Every other port is treated as TLS from the start.",
+    "text": "How the service gets to TLS. Most services, including HTTPS, start TLS straight away. Some begin in plain text and only switch to TLS after being asked, known as STARTTLS; for those the toolkit first has to speak a little of the service's own language. Left on \"Work it out from the port\", the well-known ports are recognised: 25, 587 and 2525 as SMTP, 143 as IMAP, 110 as POP3, 21 as FTP, 389 and 3268 as LDAP, 5432 as PostgreSQL, 3389 as Remote Desktop and 6180 as a Veeam Cloud Connect gateway. Every other port is treated as TLS from the start. A Veeam gateway is a special case: it drops anything that opens with TLS, and only shows its certificate after being told, in Veeam's own format, that the connection is for the Cloud Connect service. It also turns an address away for 30 seconds after connections it did not understand, so a check made the wrong way can make the next one fail too.",
     "when": "Choose the service yourself when it runs on an unusual port, for example a mail server answering SMTP on port 2500. If a check says something answers but not with TLS, this is the setting to look at.",
     "recommended": "Work it out from the port."
   },
@@ -577,7 +577,7 @@
   },
   "watch.address": {
     "title": "Server to watch",
-    "text": "The name or IP address of a server to add to the list. A port can be attached, as in mail.example.com:587, or a whole address pasted. The well-known mail, FTP, LDAP, PostgreSQL and Remote Desktop ports are recognised and asked to start TLS in the right way.",
+    "text": "The name or IP address of a server to add to the list. A port can be attached, as in mail.example.com:587, or a whole address pasted. The well-known mail, FTP, LDAP, PostgreSQL, Remote Desktop and Veeam gateway ports are recognised and asked to start TLS in the right way.",
     "when": "For a service on an unusual port that needs STARTTLS, or a server reached by IP address that needs a server name, check it once on Check a server and use \"Add to watch list\" there: that keeps those settings.",
     "recommended": "The name people really use to reach the service."
   },

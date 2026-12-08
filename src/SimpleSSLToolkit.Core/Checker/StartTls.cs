@@ -17,6 +17,9 @@ public enum ServiceKind
     Ldap,
     Postgres,
     Rdp,
+
+    /// <summary>A Veeam Cloud Connect gateway, which wants to be told where the connection is headed before TLS starts.</summary>
+    Veeam,
 }
 
 /// <summary>The service could not be brought to the point where TLS starts; the message says why.</summary>
@@ -37,6 +40,7 @@ public static class StartTls
         389 or 3268 => ServiceKind.Ldap,
         5432 => ServiceKind.Postgres,
         3389 => ServiceKind.Rdp,
+        6180 => ServiceKind.Veeam,
         _ => ServiceKind.Direct,
     };
 
@@ -50,6 +54,7 @@ public static class StartTls
         ServiceKind.Ldap => "LDAP (directory), then StartTLS",
         ServiceKind.Postgres => "PostgreSQL, then its SSL request",
         ServiceKind.Rdp => "Remote Desktop (RDP)",
+        ServiceKind.Veeam => "Veeam Cloud Connect gateway",
         _ => "chosen from the port",
     };
 
@@ -135,7 +140,76 @@ public static class StartTls
                     throw new ServiceException("This Remote Desktop server did not agree to TLS; it may only offer its older built-in encryption.");
                 break;
             }
+
+            case ServiceKind.Veeam:
+                await PrepareVeeamAsync(stream, cancel).ConfigureAwait(false);
+                break;
         }
+    }
+
+    /// <summary>
+    /// The connection a Veeam gateway forwards to the Cloud Connect service itself: the one
+    /// every tenant makes first. Other IDs are handed out per job and expire.
+    /// </summary>
+    internal const string VeeamCloudConnectTarget = "c6943f73-e720-48f5-a393-0a665f2a6901";
+
+    /// <summary>
+    /// A Veeam gateway drops anything that opens with TLS. It first wants a "gate connection
+    /// request": a length, a number it ignores, and the ID of where the connection should be
+    /// forwarded, as text. It answers with 32 bytes, the first four a status (0 for yes), and
+    /// after a refusal the reason as text. TLS, with the gateway's certificate, starts after a yes.
+    /// Veeam does not publish this; it was worked out against a version 13 gateway.
+    /// </summary>
+    private static async Task PrepareVeeamAsync(Stream stream, CancellationToken cancel)
+    {
+        const string blocked = "A Veeam gateway turns an address away for 30 seconds after connections it did not understand, such as a check made as \"TLS from the start\": wait half a minute and check again.";
+
+        var id = Encoding.ASCII.GetBytes(VeeamCloudConnectTarget);
+        byte[] request = [.. BitConverter.GetBytes(8 + id.Length), 0, 0, 0, 0, .. BitConverter.GetBytes(id.Length), .. id];
+        if (!BitConverter.IsLittleEndian)
+        {
+            request.AsSpan(0, 4).Reverse();
+            request.AsSpan(8, 4).Reverse();
+        }
+
+        var answer = new byte[32];
+        int read;
+        try
+        {
+            await stream.WriteAsync(request, cancel).ConfigureAwait(false);
+            read = await stream.ReadAtLeastAsync(answer, answer.Length, throwOnEndOfStream: false, cancel).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            throw new ServiceException("The server dropped the connection instead of answering like a Veeam gateway. " + blocked);
+        }
+
+        if (read == 0)
+            throw new ServiceException("The server closed the connection instead of answering like a Veeam gateway. " + blocked);
+        if (read < answer.Length || answer.AsSpan(1).IndexOfAnyExcept((byte)0) >= 0 || answer[0] > 1)
+            throw new ServiceException("The server did not answer like a Veeam Cloud Connect gateway. Check that the service chosen under \"Service\" is what really runs on this port.");
+        if (answer[0] == 0)
+            return;
+
+        // Refused: the reason follows, as a length and that many bytes of text.
+        var reason = "";
+        try
+        {
+            var size = new byte[4];
+            if (await stream.ReadAtLeastAsync(size, 4, throwOnEndOfStream: false, cancel).ConfigureAwait(false) == 4)
+            {
+                var text = new byte[Math.Clamp(size[0] | size[1] << 8 | size[2] << 16 | size[3] << 24, 0, 512)];
+                var got = await stream.ReadAtLeastAsync(text, text.Length, throwOnEndOfStream: false, cancel).ConfigureAwait(false);
+                reason = Shorten(Encoding.UTF8.GetString(text, 0, got).Trim());
+            }
+        }
+        catch (IOException)
+        {
+        }
+
+        throw new ServiceException(reason.Contains("No rule exists", StringComparison.OrdinalIgnoreCase)
+            ? $"This Veeam gateway refused the connection: \"{reason}\" It does not know the Cloud Connect service under the ID the toolkit asks for, so its certificate cannot be read from here."
+            : $"This Veeam gateway refused the connection{(reason.Length > 0 ? $": \"{reason}\"" : ".")}");
     }
 
     private static Task SendAsync(Stream stream, string text, CancellationToken cancel) =>

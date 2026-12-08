@@ -328,7 +328,7 @@ public sealed class TlsScanner
         string NotTls() =>
             $"Something answers at {_target.Host} on port {_target.Port}, but not with TLS.{(first.Reply.Refusal is { } refusal ? $" It {refusal}." : "")} " +
             (_service == ServiceKind.Direct
-                ? "If this service only starts TLS after being asked (mail, FTP, LDAP, PostgreSQL, Remote Desktop), choose it under \"Service\"."
+                ? "If this service only starts TLS after being asked (mail, FTP, LDAP, PostgreSQL, Remote Desktop, a Veeam gateway), choose it under \"Service\"."
                 : "Check that the service chosen under \"Service\" is what really runs on this port.");
 
         List<X509Certificate2>? seen;

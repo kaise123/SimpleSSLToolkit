@@ -108,6 +108,8 @@ public class CheckerPartsTests
     [InlineData(ServiceKind.Smtp, "220 mail.example.com ESMTP\r\n250-mail.example.com\r\n250-SIZE 1000\r\n250 STARTTLS\r\n220 Go ahead\r\n")]
     [InlineData(ServiceKind.Imap, "* OK ready\r\n* CAPABILITY IMAP4rev1\r\na1 OK begin TLS\r\n")]
     [InlineData(ServiceKind.Pop3, "+OK ready\r\n+OK begin TLS\r\n")]
+    // A Veeam gateway says yes with 32 zero bytes.
+    [InlineData(ServiceKind.Veeam, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0")]
     public async Task Services_are_talked_into_starting_TLS(ServiceKind kind, string server)
     {
         using var stream = new Script(server);
@@ -122,6 +124,10 @@ public class CheckerPartsTests
     [InlineData(ServiceKind.Smtp, "220 mail.example.com ESMTP\r\n250-mail.example.com\r\n250 SIZE 1000\r\n", "does not offer STARTTLS")]
     [InlineData(ServiceKind.Smtp, "SSH-2.0-OpenSSH_9.6\r\n", "SMTP greeting")]
     [InlineData(ServiceKind.Imap, "", "closed the connection")]
+    [InlineData(ServiceKind.Veeam, "", "30 seconds")]
+    [InlineData(ServiceKind.Veeam, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n", "did not answer like a Veeam")]
+    [InlineData(ServiceKind.Veeam, "\u0001\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\u0013\0\0\0Server is too busy.", "refused the connection: \"Server is too busy.\"")]
+    [InlineData(ServiceKind.Veeam, "\u0001\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\u0034\0\0\0Connection target is not recognized. No rule exists.", "does not know the Cloud Connect service")]
     public async Task A_service_that_will_not_start_TLS_says_why(ServiceKind kind, string server, string expected)
     {
         using var stream = new Script(server);
@@ -237,6 +243,7 @@ public class CheckerPartsTests
     [InlineData(389, ServiceKind.Ldap)]
     [InlineData(5432, ServiceKind.Postgres)]
     [InlineData(3389, ServiceKind.Rdp)]
+    [InlineData(6180, ServiceKind.Veeam)]
     [InlineData(443, ServiceKind.Direct)]
     [InlineData(993, ServiceKind.Direct)]
     [InlineData(8443, ServiceKind.Direct)]

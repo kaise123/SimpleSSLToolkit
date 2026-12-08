@@ -41,7 +41,7 @@ public static class CommandLine
 
               <server>              A name or IP address. A port may be attached: mail.example.com:587
               --port <number>       The port, when not attached to the server. 443 if left out.
-              --service <kind>      auto (default), direct, smtp, imap, pop3, ftp, ldap, postgres or rdp.
+              --service <kind>      auto (default), direct, smtp, imap, pop3, ftp, ldap, postgres, rdp or veeam.
               --name <name>         The name to ask for and check the certificate against,
                                     when connecting by IP address.
               --quick               Look at the certificate only: faster, but gives no grade.
@@ -165,7 +165,7 @@ public static class CommandLine
         var port = Number(options, "port", 1, 65535, attached ?? 443);
         var service = ServiceKind.Auto;
         if (options.TryGetValue("service", out var kind) && !(Enum.TryParse(kind, ignoreCase: true, out service) && Enum.IsDefined(service)))
-            throw new UsageException($"Unknown service \"{kind}\". Use auto, direct, smtp, imap, pop3, ftp, ldap, postgres or rdp.");
+            throw new UsageException($"Unknown service \"{kind}\". Use auto, direct, smtp, imap, pop3, ftp, ldap, postgres, rdp or veeam.");
 
         string? serverName = null;
         if (options.TryGetValue("name", out var name))
