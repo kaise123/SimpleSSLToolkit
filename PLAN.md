@@ -73,18 +73,18 @@ RSA 2048 (ECDSA P-256 optional), SHA-256, domain name copied into the SANs autom
 
 ## Build order
 
-Each milestone ends with a runnable exe.
+Each milestone ends with a runnable exe. Milestones 1 to 4 are done and released as preview 0.1.0; 5 to 9 are still to do.
 
-1. **Skeleton:** solution, app shell and navigation, `HelpTip` control and help resource file, single-file publish.
-2. **Core engine:** key generation, CSR, self-signed, CA signing, `defaults.json`, tests.
-3. **Library and pending requests:** storage, the CSR form, completing a request.
-4. **Convert and inspect:** format detection, conversions, format guide. Done for PEM, DER, PFX (modern and legacy), P7B, PKCS#8 and traditional keys. Still to do (needs BouncyCastle): OpenSSH and PuTTY PPK keys, and reading old OpenSSL-encrypted PEM keys.
-5. **Self-signed and CA screens.**
-6. **Windows store:** browse, import/export, store-backed pending requests.
+1. **Skeleton (done):** solution, app shell and navigation, `HelpTip` control and help resource file, single-file publish.
+2. **Core engine (done):** key generation, CSR, self-signed, CA signing, `defaults.json`, tests.
+3. **Library and pending requests (done):** storage, the CSR form, completing a request.
+4. **Convert and inspect (done):** format detection, conversions, format guide. Covers PEM, DER, PFX (modern and legacy), P7B, PKCS#8 and traditional keys, OpenSSH and PuTTY PPK keys (versions 2 and 3, RSA, ECDSA and Ed25519, with or without a password), SSH public keys, and old OpenSSL-encrypted PEM keys. BouncyCastle is carried inside the exe and a newer genuine copy in `Data\lib` is loaded instead, and Settings shows which copy is in use; the update button, signature check and self-tests come with milestone 7.
+5. **Self-signed and CA screens.** The engine already creates self-signed certificates and authorities and signs from them; the screens are missing. Includes intermediates (a CA signing a CA).
+6. **Windows store:** browse, import/export, store-backed pending requests, and the per-request choice of where to store.
 7. **Settings and updates:** defaults editor, replaceable BouncyCastle with self-tests, update check.
-8. **Help and polish:** Help screen and search, help-coverage test at 100%, advanced dialogs, icon.
-9. **Release:** portable and runtime-dependent builds.
+8. **Help and polish:** app icon (still the Avalonia default), opening a certificate and its key from two separate files in Convert, remaining advanced dialogs. The Help screen, search and the help-coverage test already exist.
+9. **Release:** full release once 5 to 8 are complete. `build.ps1` already produces both downloads as zips; the steps are in the README.
 
 ## Assumptions
 
-Light and dark theme following Windows, English only, x64 only for the first release, no licence chosen yet.
+Light and dark theme following Windows, English only, x64 only for the first release, no licence chosen yet, exe not code-signed.
