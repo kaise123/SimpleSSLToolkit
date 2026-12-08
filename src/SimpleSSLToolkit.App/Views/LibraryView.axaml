@@ -11,9 +11,14 @@
                    IsVisible="{Binding HasStatus}" />
 
         <StackPanel IsVisible="{Binding IsEmpty}" Spacing="12" MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock TextWrapping="Wrap" Text="There are no certificates here yet. A certificate appears here once a pending request is completed." />
-            <Button Content="Request a certificate" Command="{Binding NewRequestCommand}" />
+            <TextBlock TextWrapping="Wrap" Text="There are no certificates here yet. A certificate appears here once a pending request is completed, or when you add an existing file." />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Content="Request a certificate" Command="{Binding NewRequestCommand}" />
+                <Button Content="Add an existing file…" Command="{Binding ImportFileCommand}" />
+            </StackPanel>
         </StackPanel>
+
+        <Button Content="Add an existing file…" Command="{Binding ImportFileCommand}" IsVisible="{Binding !IsEmpty}" Margin="0,0,0,16" />
 
         <Grid ColumnDefinitions="320,*" IsVisible="{Binding !IsEmpty}">
             <ListBox Grid.Column="0" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}"
@@ -39,18 +44,8 @@
                 <TextBlock Text="{Binding Selected.ExpiryText}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Selected.KeyText}" TextWrapping="Wrap" Opacity="0.85" />
 
-                <ItemsControl ItemsSource="{Binding Selected.Details}" Margin="0,6,0,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:DetailLine">
-                            <StackPanel Margin="0,0,0,10">
-                                <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
-                                <SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
                 <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsConfirmingDelete}">
+                    <Button Classes="accent" Content="Export or convert…" Command="{Binding ExportCommand}" />
                     <Button Content="Show files" Command="{Binding ShowFilesCommand}" />
                     <Button Content="Delete…" Command="{Binding AskDeleteCommand}" />
                 </StackPanel>
@@ -63,6 +58,18 @@
                         <Button Content="Keep it" Command="{Binding CancelDeleteCommand}" />
                     </StackPanel>
                 </StackPanel>
+
+                <ItemsControl ItemsSource="{Binding Selected.Details}" Margin="0,6,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DetailLine">
+                            <StackPanel Margin="0,0,0,10">
+                                <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" Opacity="0.7" />
+                                <SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
             </StackPanel>
         </Grid>
     </StackPanel>

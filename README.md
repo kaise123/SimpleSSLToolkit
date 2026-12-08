@@ -2,7 +2,7 @@
 
 A simple Windows app for everyday certificate work, with nothing to install.
 
-**Status:** early development. You can create certificate requests, complete them when the certificate arrives, and view the results. Converting, self-signed certificates, your own Certificate Authority and the Windows store are still to come.
+**Status:** early development. You can create certificate requests, complete them when the certificate arrives, keep certificates in the built-in library, and convert between PEM, DER, PFX and P7B. Self-signed certificates, your own Certificate Authority, SSH key formats and the Windows store are still to come.
 
 ## Planned features
 

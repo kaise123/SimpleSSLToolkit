@@ -19,14 +19,14 @@
   },
   "screen.library": {
     "title": "My certificates",
-    "summary": "See the certificates and keys kept in the toolkit, and when they expire.",
-    "text": "This is the toolkit's own collection of certificates and private keys. You can inspect any of them and see when they expire. Each one is kept as ordinary files, which the Show files button opens.",
-    "result": "A single place to find every certificate you have completed, with warnings before they expire."
+    "summary": "See, add and export the certificates and keys kept in the toolkit.",
+    "text": "This is the toolkit's own collection of certificates and private keys. You can inspect any of them, see when they expire, export them in whatever format a server needs, or add ones made elsewhere.",
+    "result": "A single place to find every certificate you have made or added, with warnings before they expire."
   },
   "screen.convert": {
     "title": "Convert",
     "summary": "Change a certificate or key file from one format to another.",
-    "text": "Different servers and devices expect certificates in different file formats. Drop any certificate or key file here; the toolkit works out what it is and offers the formats it can be converted to, with a short guide to which products use which format.",
+    "text": "Different servers and devices expect certificates in different file formats. Open any certificate or key file here; the toolkit works out what it is and offers the formats it can be converted to, with a short guide to which products use which format. You can also add the file to My certificates.",
     "result": "A new file in the format you chose. The original file is left untouched."
   },
   "screen.selfsigned": {
@@ -160,5 +160,83 @@
     "text": "The facts about the selected certificate: who issued it, which addresses it covers, when it expires and whether its private key is held here. The thumbprint and fingerprint are unique identifiers you can compare with what a server or Windows shows to confirm it is the same certificate.",
     "when": "Nothing here can be edited. A certificate's contents are fixed when it is issued.",
     "recommended": "Check the expiry date and renew before it passes."
+  },
+  "convert.source": {
+    "title": "Opening a file",
+    "text": "The toolkit reads the file and works out what it is from its contents, not its name, so a wrongly named file still works. It understands PEM text, binary DER, PFX/P12 and P7B certificate files, and PKCS#8, PKCS#1 and EC private keys. If a certificate and its key came as two separate files, paste or combine them into one text file first, or add the certificate to a pending request instead. Your original file is never changed.",
+    "when": "Use Choose file or drop the file for anything saved on disk. Use Paste text when you were sent the certificate as text in an email or web page.",
+    "recommended": "Drop the file onto this screen."
+  },
+  "convert.openPassword": {
+    "title": "Password for this file",
+    "text": "This file, or the private key inside it, is protected by a password that was chosen when it was made. The toolkit needs it once to read the contents. It is not stored anywhere.",
+    "when": "Enter the password you were given with the file, or the one you set when you exported it.",
+    "recommended": "If you do not know it, ask whoever created the file. It cannot be recovered."
+  },
+  "convert.target": {
+    "title": "Choosing a format",
+    "text": "Only the formats this file can become are listed. A format that needs a private key is not offered when the file has none. Each choice says which products usually ask for it; select one to read more. If your server's instructions name a file extension, pick the format with that extension.",
+    "when": "Pick the format your server, device or provider asks for.",
+    "recommended": "PFX for Windows and IIS. PEM for Apache, nginx and most Linux software."
+  },
+  "convert.includeChain": {
+    "title": "Intermediate certificates (the chain)",
+    "text": "Most certificates are signed by an intermediate certificate, which in turn is signed by a root that browsers already trust. A server must send the intermediates along with its own certificate, or some visitors will see a trust error. Including them in the file means the server has what it needs.",
+    "when": "Turn it off only if your server wants the chain in a separate file.",
+    "recommended": "Leave on."
+  },
+  "convert.exportPassword": {
+    "title": "Password for the new file",
+    "text": "Protects the private key inside the file you are saving. Anyone who has the file also needs this password to use the key. You will be asked for it when you import the file on the server. PFX files always need one; for PEM and key files it is optional because many servers cannot read a protected key.",
+    "when": "Always set one for PFX. For PEM and key files, set one only if your server supports password-protected keys.",
+    "recommended": "A password you will have to hand when importing. It cannot be recovered if forgotten."
+  },
+  "convert.legacy": {
+    "title": "Older protection for old systems",
+    "text": "PFX files normally protect their contents with modern AES encryption. Windows Server 2016 and earlier, Java 8 before update 301, and some older appliances cannot open those and report a wrong password or a corrupt file. This option uses the older 3DES and SHA-1 scheme they understand. It is weaker, so use it only when needed.",
+    "when": "Turn it on if the target system rejects the file with a password or format error although the password is correct.",
+    "recommended": "Leave off."
+  },
+  "format.pfx": {
+    "title": "PFX / P12 (.pfx, .p12)",
+    "text": "One password-protected binary file holding the certificate, its private key and the intermediate certificates. Also called PKCS#12. It is the usual way to move a complete, ready-to-use certificate between machines.",
+    "when": "Used by: Windows, IIS, Exchange, Azure, Remote Desktop, Java and Tomcat.",
+    "recommended": "Choose this when a Windows product asks you to import a certificate, or when you need everything in a single file."
+  },
+  "format.pem": {
+    "title": "PEM certificate (.crt, .pem, .cer)",
+    "text": "The certificate as text, starting with -----BEGIN CERTIFICATE-----. It can be opened in a text editor and pasted into web forms. It does not contain the private key, so it is safe to share. With the chain included, the intermediates follow in the same file.",
+    "when": "Used by: Apache, nginx, HAProxy, most Linux software, and web control panels that ask you to paste a certificate.",
+    "recommended": "Choose this when a server wants the certificate and the private key as two separate files."
+  },
+  "format.pemWithKey": {
+    "title": "PEM with private key (.pem)",
+    "text": "One text file containing the certificate, the intermediates and the private key together. Because it includes the private key it must be kept secret. A password, if set, protects only the key part.",
+    "when": "Used by: HAProxy, Postfix, Dovecot, and other software that takes a single combined PEM file.",
+    "recommended": "Choose this only when the software asks for one PEM file containing both certificate and key."
+  },
+  "format.der": {
+    "title": "DER certificate (.cer, .der)",
+    "text": "The certificate alone in binary form. It holds exactly the same information as PEM, just not as text, and never contains a private key or the chain.",
+    "when": "Used by: Java keytool, some Windows tools, and network devices that ask for a binary certificate.",
+    "recommended": "Choose this only when something specifically asks for DER or a binary certificate."
+  },
+  "format.p7b": {
+    "title": "P7B (.p7b, .p7c)",
+    "text": "The certificate together with its intermediates in one file, without the private key. Also called PKCS#7. Providers often deliver certificates this way for Windows.",
+    "when": "Used by: Windows certificate import, IIS \"complete request\", and Java when installing a chain.",
+    "recommended": "Choose this when a system already holds the private key and just needs the certificate and chain."
+  },
+  "format.keyPkcs8": {
+    "title": "Private key, PKCS#8 (.key)",
+    "text": "The private key on its own in the current standard encoding, starting with -----BEGIN PRIVATE KEY-----. It can optionally be protected with a password, in which case it starts with -----BEGIN ENCRYPTED PRIVATE KEY-----. Keep it secret.",
+    "when": "Used by: Apache, nginx and nearly all current software that takes the key as a separate file.",
+    "recommended": "Choose this whenever a server wants the key as its own file."
+  },
+  "format.keyTraditional": {
+    "title": "Private key, traditional (.key)",
+    "text": "The private key on its own in the older encoding, starting with -----BEGIN RSA PRIVATE KEY----- (PKCS#1) or -----BEGIN EC PRIVATE KEY-----. It is the same key as PKCS#8, written differently. It is saved without a password. Keep it secret.",
+    "when": "Used by: older software and some appliances that reject the PKCS#8 form.",
+    "recommended": "Choose this only if the PKCS#8 key file is rejected."
   }
 }

@@ -1,0 +1,458 @@
+using System.Formats.Asn1;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using SimpleSSLToolkit.Core.Certificates;
+using SimpleSSLToolkit.Core.Library;
+
+namespace SimpleSSLToolkit.Core.Formats;
+
+/// <summary>What a file turned out to be.</summary>
+public enum FileKind
+{
+    Unknown,
+    PemCertificates,
+    PemBundle,
+    DerCertificate,
+    P7b,
+    Pfx,
+    PrivateKey,
+    CertificateRequest,
+    PublicKey,
+}
+
+/// <summary>
+/// Everything found in a file: at most one main certificate, the other
+/// certificates that came with it, and at most one private key.
+/// </summary>
+public sealed class FileContents : IDisposable
+{
+    public FileKind Kind { get; init; }
+
+    /// <summary>Plain-language name of the format, e.g. "PFX / PKCS#12 file".</summary>
+    public string FormatName { get; init; } = "Unknown file";
+
+    /// <summary>The certificate the file is "about": the one matching the key, or the end of the chain.</summary>
+    public X509Certificate2? Certificate { get; init; }
+
+    /// <summary>The other certificates, with the main certificate's issuers first, in order.</summary>
+    public IReadOnlyList<X509Certificate2> Others { get; init; } = [];
+
+    public AsymmetricAlgorithm? PrivateKey { get; init; }
+
+    /// <summary>Set when the file is a certificate request.</summary>
+    public string? RequestPem { get; init; }
+
+    /// <summary>The file (or the key inside it) is protected and no password was given.</summary>
+    public bool NeedsPassword { get; init; }
+
+    /// <summary>A password was given but it did not open the file.</summary>
+    public bool WrongPassword { get; init; }
+
+    /// <summary>Something in the file could not be used, in plain language.</summary>
+    public string? Problem { get; init; }
+
+    public bool HasAnything => Certificate is not null || PrivateKey is not null || RequestPem is not null;
+
+    public void Dispose()
+    {
+        Certificate?.Dispose();
+        foreach (var other in Others)
+            other.Dispose();
+        PrivateKey?.Dispose();
+    }
+}
+
+/// <summary>Works out what a certificate or key file is and reads what is inside it.</summary>
+public static class FileInspector
+{
+    private const X509KeyStorageFlags PfxFlags = X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable;
+
+    public static FileContents Inspect(byte[] content, string? password = null)
+    {
+        if (string.IsNullOrEmpty(password))
+            password = null;
+
+        var text = DecodeText(content);
+        if (text is not null && text.Contains("-----BEGIN", StringComparison.Ordinal))
+            return InspectPem(text, password);
+
+        return InspectBinary(content, password)
+               ?? (text is not null && TryDecodeBase64(text, out var decoded) ? InspectBinary(decoded, password) : null)
+               ?? new FileContents
+               {
+                   Problem = "This is not a certificate or key file the toolkit recognises. " +
+                             "It reads PEM, DER, PFX/P12 and P7B certificates, and PKCS#8, PKCS#1 and EC private keys.",
+               };
+    }
+
+    // ---- PEM --------------------------------------------------------------
+
+    private static FileContents InspectPem(string text, string? password)
+    {
+        var certificates = new List<X509Certificate2>();
+        AsymmetricAlgorithm? key = null;
+        string? request = null;
+        string? problem = null;
+        var needsPassword = false;
+        var wrongPassword = false;
+        var sawPublicKey = false;
+        var keyFormat = "";
+
+        // OpenSSL's old encrypted keys carry extra header lines that the standard reader rejects.
+        if (text.Contains("Proc-Type:", StringComparison.Ordinal) && text.Contains("ENCRYPTED", StringComparison.Ordinal))
+            problem = "The private key in this file uses an old style of password protection that the toolkit cannot open yet. " +
+                      "Support for it is planned together with the SSH key formats.";
+
+        var remaining = text.AsSpan();
+        while (PemEncoding.TryFind(remaining, out var fields))
+        {
+            var label = remaining[fields.Label].ToString();
+            var hasData = TryDecodeBase64(remaining[fields.Base64Data].ToString(), out var der);
+            var block = remaining[fields.Location].ToString();
+            remaining = remaining[fields.Location.End..];
+            if (!hasData)
+                continue;
+
+            switch (label)
+            {
+                case "CERTIFICATE" or "X509 CERTIFICATE" or "TRUSTED CERTIFICATE":
+                    TryAddCertificate(der, certificates);
+                    break;
+                case "PKCS7" or "CMS":
+                    TryAddBundle(der, certificates);
+                    break;
+                case "CERTIFICATE REQUEST" or "NEW CERTIFICATE REQUEST":
+                    request ??= block;
+                    break;
+                case "PUBLIC KEY" or "RSA PUBLIC KEY":
+                    sawPublicKey = true;
+                    break;
+                case "PRIVATE KEY" when key is null:
+                    key = ImportKey(rsa => rsa.ImportPkcs8PrivateKey(der, out _), ec => ec.ImportPkcs8PrivateKey(der, out _));
+                    keyFormat = "PKCS#8";
+                    break;
+                case "RSA PRIVATE KEY" when key is null:
+                    key = ImportKey(rsa => rsa.ImportRSAPrivateKey(der, out _), null);
+                    keyFormat = "traditional RSA";
+                    break;
+                case "EC PRIVATE KEY" when key is null:
+                    key = ImportKey(null, ec => ec.ImportECPrivateKey(der, out _));
+                    keyFormat = "traditional EC";
+                    break;
+                case "ENCRYPTED PRIVATE KEY" when key is null:
+                    keyFormat = "password-protected PKCS#8";
+                    if (password is null)
+                    {
+                        needsPassword = true;
+                    }
+                    else
+                    {
+                        key = ImportKey(
+                            rsa => rsa.ImportEncryptedPkcs8PrivateKey(password, der, out _),
+                            ec => ec.ImportEncryptedPkcs8PrivateKey(password, der, out _));
+                        wrongPassword = key is null;
+                    }
+
+                    break;
+            }
+        }
+
+        var (kind, name) = (certificates.Count, key is not null || needsPassword || wrongPassword, request) switch
+        {
+            (> 0, true, _) => (FileKind.PemBundle, "PEM file with a certificate and its private key"),
+            (1, false, _) => (FileKind.PemCertificates, "PEM certificate"),
+            (> 1, false, _) => (FileKind.PemCertificates, $"PEM file with {certificates.Count} certificates"),
+            (0, true, _) => (FileKind.PrivateKey, $"Private key ({keyFormat}, PEM)"),
+            (0, false, not null) => (FileKind.CertificateRequest, "Certificate request (CSR)"),
+            _ when sawPublicKey => (FileKind.PublicKey, "Public key"),
+            _ => (FileKind.Unknown, "Unknown file"),
+        };
+
+        if (kind == FileKind.PublicKey)
+            problem ??= "This is a public key on its own. There is nothing to convert it to; certificates and private keys are what servers need.";
+        else if (kind == FileKind.Unknown)
+            problem ??= "This text has BEGIN and END lines but nothing inside that the toolkit recognises.";
+
+        return Build(kind, name, certificates, key, request, needsPassword, wrongPassword, problem);
+    }
+
+    // ---- Binary -----------------------------------------------------------
+
+    private static FileContents? InspectBinary(byte[] der, string? password)
+    {
+        var certificates = new List<X509Certificate2>();
+
+        if (TryAddCertificate(der, certificates))
+            return Build(FileKind.DerCertificate, "DER certificate (binary)", certificates);
+
+        if (TryAddBundle(der, certificates))
+            return Build(FileKind.P7b, "P7B / PKCS#7 certificate bundle", certificates);
+
+        if (IsPfx(der))
+            return InspectPfx(der, password);
+
+        try
+        {
+            // Loading checks it really is a request; the text form is just the same bytes in PEM.
+            CertificateRequest.LoadSigningRequest(der, HashAlgorithmName.SHA256);
+            return Build(FileKind.CertificateRequest, "Certificate request (CSR, binary)", [], request: PemEncoding.WriteString("CERTIFICATE REQUEST", der));
+        }
+        catch (Exception e) when (e is CryptographicException or ArgumentException)
+        {
+        }
+
+        if (ImportKey(rsa => rsa.ImportPkcs8PrivateKey(der, out _), ec => ec.ImportPkcs8PrivateKey(der, out _)) is { } pkcs8)
+            return Build(FileKind.PrivateKey, "Private key (PKCS#8, binary)", [], pkcs8);
+
+        if (ImportKey(rsa => rsa.ImportRSAPrivateKey(der, out _), ec => ec.ImportECPrivateKey(der, out _)) is { } traditional)
+            return Build(FileKind.PrivateKey, "Private key (traditional, binary)", [], traditional);
+
+        if (LooksLikeEncryptedPkcs8(der))
+        {
+            const string name = "Private key (password-protected PKCS#8, binary)";
+            if (password is null)
+                return Build(FileKind.PrivateKey, name, [], needsPassword: true);
+
+            var key = ImportKey(
+                rsa => rsa.ImportEncryptedPkcs8PrivateKey(password, der, out _),
+                ec => ec.ImportEncryptedPkcs8PrivateKey(password, der, out _));
+            return Build(FileKind.PrivateKey, name, [], key, wrongPassword: key is null);
+        }
+
+        return null;
+    }
+
+    private static FileContents InspectPfx(byte[] der, string? password)
+    {
+        const string name = "PFX / PKCS#12 file";
+        X509Certificate2Collection collection;
+        try
+        {
+            collection = X509CertificateLoader.LoadPkcs12Collection(der, password, PfxFlags);
+        }
+        catch (CryptographicException)
+        {
+            return Build(FileKind.Pfx, name, [], needsPassword: password is null, wrongPassword: password is not null);
+        }
+
+        // Re-read everything as plain public certificates plus one portable key, so
+        // nothing downstream depends on how Windows happened to load the file.
+        var certificates = new List<X509Certificate2>();
+        AsymmetricAlgorithm? key = null;
+        string? problem = null;
+        foreach (var loaded in collection)
+        {
+            if (loaded.HasPrivateKey && key is null)
+            {
+                try
+                {
+                    using var original = (AsymmetricAlgorithm?)loaded.GetRSAPrivateKey() ?? loaded.GetECDsaPrivateKey();
+                    if (original is null)
+                        problem = "The private key in this file uses a key type the toolkit does not support (only RSA and ECDSA).";
+                    else
+                        key = KeyTools.ToPortable(original);
+                }
+                catch (CryptographicException)
+                {
+                    problem = "The private key in this file could not be read.";
+                }
+            }
+
+            certificates.Add(X509CertificateLoader.LoadCertificate(loaded.RawData));
+            loaded.Dispose();
+        }
+
+        return Build(FileKind.Pfx, name, certificates, key, problem: problem);
+    }
+
+    private static bool IsPfx(byte[] der)
+    {
+        try
+        {
+            Pkcs12Info.Decode(der, out _, skipCopy: true);
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>EncryptedPrivateKeyInfo is SEQUENCE { SEQUENCE { OID, ... }, OCTET STRING }.</summary>
+    private static bool LooksLikeEncryptedPkcs8(byte[] der)
+    {
+        try
+        {
+            var outer = new AsnReader(der, AsnEncodingRules.BER).ReadSequence();
+            var algorithm = outer.ReadSequence();
+            algorithm.ReadObjectIdentifier();
+            outer.ReadOctetString();
+            return !outer.HasData;
+        }
+        catch (AsnContentException)
+        {
+            return false;
+        }
+    }
+
+    // ---- Assembly ---------------------------------------------------------
+
+    private static FileContents Build(
+        FileKind kind, string name, List<X509Certificate2> certificates, AsymmetricAlgorithm? key = null,
+        string? request = null, bool needsPassword = false, bool wrongPassword = false, string? problem = null)
+    {
+        var main = PickMain(certificates, key);
+        var others = certificates.Where(c => !ReferenceEquals(c, main)).ToList();
+        var chain = main is null ? [] : LibraryStore.OrderChain(main, others);
+
+        return new FileContents
+        {
+            Kind = kind,
+            FormatName = name,
+            Certificate = main,
+            // The chain first, in order, then anything unrelated that was also in the file.
+            Others = [.. chain, .. others.Where(c => !chain.Contains(c))],
+            PrivateKey = key,
+            RequestPem = request,
+            NeedsPassword = needsPassword,
+            WrongPassword = wrongPassword,
+            Problem = problem,
+        };
+    }
+
+    private static X509Certificate2? PickMain(List<X509Certificate2> certificates, AsymmetricAlgorithm? key)
+    {
+        if (certificates.Count == 0)
+            return null;
+
+        if (key is not null && certificates.FirstOrDefault(c => CertificateEngine.KeyMatches(c, key)) is { } matching)
+            return matching;
+
+        // Otherwise the end of the chain: a certificate that did not sign any of the others.
+        var ends = certificates.Where(c => !certificates.Any(o =>
+            !ReferenceEquals(o, c) && o.IssuerName.RawData.AsSpan().SequenceEqual(c.SubjectName.RawData))).ToList();
+        return ends.FirstOrDefault(c => !CertificateInfo.IsAuthority(c)) ?? ends.FirstOrDefault() ?? certificates[0];
+    }
+
+    private static bool TryAddCertificate(byte[] der, List<X509Certificate2> found)
+    {
+        try
+        {
+            found.Add(X509CertificateLoader.LoadCertificate(der));
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryAddBundle(byte[] der, List<X509Certificate2> found)
+    {
+        try
+        {
+            var bundle = new SignedCms();
+            bundle.Decode(der);
+            found.AddRange(bundle.Certificates);
+            return bundle.Certificates.Count > 0;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private static AsymmetricAlgorithm? ImportKey(Action<RSA>? importRsa, Action<ECDsa>? importEc)
+    {
+        if (importRsa is not null)
+        {
+            var rsa = RSA.Create();
+            try
+            {
+                importRsa(rsa);
+                return rsa;
+            }
+            catch (CryptographicException)
+            {
+                rsa.Dispose();
+            }
+        }
+
+        if (importEc is not null)
+        {
+            var ec = ECDsa.Create();
+            try
+            {
+                importEc(ec);
+                return ec;
+            }
+            catch (CryptographicException)
+            {
+                ec.Dispose();
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryDecodeBase64(string text, out byte[] bytes)
+    {
+        var compact = new string(text.Where(c => !char.IsWhiteSpace(c)).ToArray());
+        var buffer = new byte[compact.Length];
+        if (compact.Length >= 16 && Convert.TryFromBase64String(compact, buffer, out var written))
+        {
+            bytes = buffer[..written];
+            return true;
+        }
+
+        bytes = [];
+        return false;
+    }
+
+    private static string? DecodeText(byte[] content)
+    {
+        if (content.Length >= 2 && ((content[0] == 0xFF && content[1] == 0xFE) || (content[0] == 0xFE && content[1] == 0xFF)))
+        {
+            using var reader = new StreamReader(new MemoryStream(content), Encoding.Unicode, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
+        }
+
+        return content.Any(b => b == 0) ? null : Encoding.UTF8.GetString(content).TrimStart('﻿');
+    }
+}
+
+public static class KeyTools
+{
+    /// <summary>
+    /// Copies a private key into an ordinary in-memory key. Keys loaded by
+    /// Windows from a PFX sometimes refuse a plain export; this goes through a
+    /// protected export instead when that happens.
+    /// </summary>
+    public static AsymmetricAlgorithm ToPortable(AsymmetricAlgorithm key)
+    {
+        AsymmetricAlgorithm copy = key is RSA ? RSA.Create() : ECDsa.Create();
+        try
+        {
+            try
+            {
+                copy.ImportPkcs8PrivateKey(key.ExportPkcs8PrivateKey(), out _);
+            }
+            catch (CryptographicException)
+            {
+                const string transit = "transit";
+                var wrapped = key.ExportEncryptedPkcs8PrivateKey(
+                    transit, new PbeParameters(PbeEncryptionAlgorithm.TripleDes3KeyPkcs12, HashAlgorithmName.SHA1, 1));
+                copy.ImportEncryptedPkcs8PrivateKey(transit, wrapped, out _);
+            }
+
+            return copy;
+        }
+        catch
+        {
+            copy.Dispose();
+            throw;
+        }
+    }
+}

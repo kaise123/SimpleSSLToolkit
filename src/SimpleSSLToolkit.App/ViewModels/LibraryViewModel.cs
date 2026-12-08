@@ -73,7 +73,7 @@ public sealed class LibraryItemViewModel
 }
 
 /// <summary>The toolkit's own collection of certificates.</summary>
-public partial class LibraryViewModel(ToolkitServices services, IInteraction interaction, Action<string> navigate, TimeProvider? clock = null)
+public partial class LibraryViewModel(ToolkitServices services, IInteraction interaction, Action<string> navigate, Func<StoredCertificate, System.Threading.Tasks.Task>? export = null, TimeProvider? clock = null)
     : PageViewModel("screen.library")
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -122,6 +122,17 @@ public partial class LibraryViewModel(ToolkitServices services, IInteraction int
         if (Selected is { } item)
             interaction.OpenFolder(item.Certificate.Folder);
     }
+
+    /// <summary>Opens the selected certificate in the Convert screen, ready to save in another format.</summary>
+    [RelayCommand]
+    private async System.Threading.Tasks.Task ExportAsync()
+    {
+        if (Selected is { } item && export is not null)
+            await export(item.Certificate);
+    }
+
+    [RelayCommand]
+    private void ImportFile() => navigate("screen.convert");
 
     [RelayCommand]
     private void AskDelete() => IsConfirmingDelete = Selected is not null;

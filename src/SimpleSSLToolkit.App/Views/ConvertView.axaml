@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.ConvertView"
+             x:DataType="vm:ConvertViewModel">
+    <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+        <c:ScreenHeader HelpId="screen.convert" />
+
+        <!-- 1. Open something -->
+        <Border Padding="20" CornerRadius="8" Margin="0,0,0,20"
+                Background="{DynamicResource SidebarBackgroundBrush}">
+            <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="1. Open a certificate or key file" />
+                    <c:HelpTip HelpId="convert.source" />
+                </StackPanel>
+                <TextBlock TextWrapping="Wrap" Text="Drop a file anywhere on this screen, or use a button. You do not need to know what kind of file it is." />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Classes="accent" Content="Choose file…" Command="{Binding ChooseFileCommand}" />
+                    <Button Content="Paste text" Command="{Binding PasteCommand}" />
+                    <Button Content="Start again" Command="{Binding ClearCommand}" IsVisible="{Binding HasSource}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- What it is -->
+        <StackPanel IsVisible="{Binding HasSource}" Spacing="6" Margin="0,0,0,20">
+            <TextBlock Text="{Binding SourceName}" Opacity="0.75" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding FormatName}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding ContentLines}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding NeedsPassword}" Spacing="12" Margin="0,0,0,20" MaxWidth="420" HorizontalAlignment="Left">
+            <c:Field HelpId="convert.openPassword">
+                <TextBox Text="{Binding OpenPassword}" PasswordChar="•" MinWidth="320" />
+            </c:Field>
+            <Button Classes="accent" Content="Open" Command="{Binding UnlockCommand}" IsDefault="True" HorizontalAlignment="Left" />
+        </StackPanel>
+
+        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,0,0,20"
+                   Foreground="{DynamicResource ErrorTextBrush}" IsVisible="{Binding HasError}" />
+
+        <!-- 2. Choose what to turn it into -->
+        <StackPanel IsVisible="{Binding HasTargets}" Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="2. Choose the format you need" />
+                <c:HelpTip HelpId="convert.target" />
+            </StackPanel>
+
+            <ListBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" Background="Transparent">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TargetOption">
+                        <StackPanel Spacing="2" Margin="0,4">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding UsedBy}" Opacity="0.75" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Border Padding="16" CornerRadius="8" IsVisible="{Binding HasSelectedTarget}"
+                    BorderThickness="1" BorderBrush="{DynamicResource SidebarBackgroundBrush}">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding SelectedTarget.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SelectedTarget.Help.Text}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SelectedTarget.Help.Recommended}" TextWrapping="Wrap" Opacity="0.85" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Spacing="16" MaxWidth="480" HorizontalAlignment="Left">
+                <c:Field HelpId="convert.includeChain" IsVisible="{Binding ShowIncludeChain}">
+                    <CheckBox IsChecked="{Binding IncludeChain}" Content="Include the intermediate certificates" />
+                </c:Field>
+
+                <c:Field HelpId="convert.exportPassword" IsVisible="{Binding ShowExportPassword}">
+                    <TextBox Text="{Binding ExportPassword}" PasswordChar="•" MinWidth="320" />
+                    <TextBlock Text="{Binding PasswordNote}" Opacity="0.75" TextWrapping="Wrap" />
+                </c:Field>
+
+                <Expander Header="Advanced" IsVisible="{Binding ShowLegacy}">
+                    <c:Field HelpId="convert.legacy">
+                        <CheckBox IsChecked="{Binding LegacyEncryption}" Content="Use older protection for old systems" />
+                    </c:Field>
+                </Expander>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,6,0,0">
+                <Button Classes="accent" Content="Save as…" Command="{Binding SaveCommand}" />
+                <Button Content="Add to My certificates" Command="{Binding AddToLibraryCommand}"
+                        IsVisible="{Binding CanAddToLibrary}" />
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding HasStatus}" Spacing="10" Margin="0,20,0,0">
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Foreground="{DynamicResource SuccessTextBrush}" />
+            <Button Content="Open My certificates" Command="{Binding ShowLibraryCommand}" IsVisible="{Binding JustAddedToLibrary}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

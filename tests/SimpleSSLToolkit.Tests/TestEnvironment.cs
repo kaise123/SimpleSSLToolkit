@@ -21,10 +21,16 @@ public sealed class FakeInteraction : IInteraction
 
     public Task<string?> ReadClipboardTextAsync() => Task.FromResult(Clipboard);
 
-    public Task<bool> SaveTextFileAsync(string title, string suggestedName, string text)
+    public List<(string Name, byte[] Content)> SavedFiles { get; } = [];
+
+    public Task<bool> SaveFileAsync(string title, string suggestedName, byte[] content)
     {
         if (AcceptSave)
-            Saved.Add((suggestedName, text));
+        {
+            SavedFiles.Add((suggestedName, content));
+            Saved.Add((suggestedName, System.Text.Encoding.Latin1.GetString(content)));
+        }
+
         return Task.FromResult(AcceptSave);
     }
 

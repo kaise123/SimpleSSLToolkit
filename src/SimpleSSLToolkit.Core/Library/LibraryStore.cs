@@ -141,6 +141,25 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
             certificate.HasPrivateKey ? CertificateEngine.ExportPrivateKeyPem(certificate) : null,
             others ?? []);
 
+    /// <summary>Adds a certificate with a separately held private key (PKCS#8 PEM), or none.</summary>
+    public StoredCertificate AddCertificate(X509Certificate2 certificate, AsymmetricAlgorithm? privateKey, IEnumerable<X509Certificate2> others)
+    {
+        if (privateKey is not null && !CertificateEngine.KeyMatches(certificate, privateKey))
+            throw new CertificateInputException("PrivateKey", "This private key does not belong to this certificate.");
+        return WriteCertificate(certificate, privateKey?.ExportPkcs8PrivateKeyPem(), others);
+    }
+
+    /// <summary>The stored files joined into one PEM text: certificate, chain, then key if held.</summary>
+    public static byte[] ReadAsPem(StoredCertificate certificate)
+    {
+        var text = File.ReadAllText(certificate.CertificatePath);
+        if (File.Exists(certificate.ChainPath))
+            text += "\n" + File.ReadAllText(certificate.ChainPath);
+        if (File.Exists(certificate.KeyPath))
+            text += "\n" + File.ReadAllText(certificate.KeyPath);
+        return System.Text.Encoding.UTF8.GetBytes(text);
+    }
+
     /// <summary>Newest first. Folders that cannot be read are skipped.</summary>
     public IReadOnlyList<StoredCertificate> ListCertificates() =>
         Folders(CertificatesDirectory).Select(ReadCertificate).OfType<StoredCertificate>()
@@ -170,7 +189,7 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
     /// certificate first, then the one that signed that, and so on. Anything
     /// that is not part of the chain is left out.
     /// </summary>
-    private static List<X509Certificate2> OrderChain(X509Certificate2 certificate, List<X509Certificate2> others)
+    internal static List<X509Certificate2> OrderChain(X509Certificate2 certificate, List<X509Certificate2> others)
     {
         var chain = new List<X509Certificate2>();
         var current = certificate;

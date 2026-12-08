@@ -11,12 +11,17 @@ public partial class MainViewModel : ViewModelBase
     public MainViewModel(ToolkitServices services, IInteraction interaction, Action<string>? applyTheme = null)
     {
         // Screens that do a job, in the order a newcomer is most likely to need them.
+        var convert = new ConvertViewModel(services, interaction, Navigate);
         PageViewModel[] tasks =
         [
             new RequestViewModel(services, interaction, Navigate),
             new PendingViewModel(services, interaction, Navigate),
-            new LibraryViewModel(services, interaction, Navigate),
-            new PlaceholderViewModel("screen.convert", 4),
+            new LibraryViewModel(services, interaction, Navigate, async certificate =>
+            {
+                await convert.LoadFromLibraryAsync(certificate);
+                Navigate("screen.convert");
+            }),
+            convert,
             new PlaceholderViewModel("screen.selfsigned", 5),
             new PlaceholderViewModel("screen.ca", 5),
             new PlaceholderViewModel("screen.winstore", 6),

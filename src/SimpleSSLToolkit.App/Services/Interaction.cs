@@ -24,7 +24,11 @@ public interface IInteraction
     Task<string?> ReadClipboardTextAsync();
 
     /// <returns>False when the user cancelled.</returns>
-    Task<bool> SaveTextFileAsync(string title, string suggestedName, string text);
+    Task<bool> SaveFileAsync(string title, string suggestedName, byte[] content);
+
+    /// <returns>False when the user cancelled.</returns>
+    Task<bool> SaveTextFileAsync(string title, string suggestedName, string text) =>
+        SaveFileAsync(title, suggestedName, Encoding.ASCII.GetBytes(text));
 
     /// <returns>Null when the user cancelled.</returns>
     Task<PickedFile?> PickFileAsync(string title);
@@ -48,7 +52,7 @@ public sealed class WindowInteraction(Window window) : IInteraction
     public async Task<string?> ReadClipboardTextAsync() =>
         window.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null;
 
-    public async Task<bool> SaveTextFileAsync(string title, string suggestedName, string text)
+    public async Task<bool> SaveFileAsync(string title, string suggestedName, byte[] content)
     {
         var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
@@ -61,7 +65,7 @@ public sealed class WindowInteraction(Window window) : IInteraction
             return false;
 
         await using var stream = await file.OpenWriteAsync();
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(text));
+        await stream.WriteAsync(content);
         return true;
     }
 

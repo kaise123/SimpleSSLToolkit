@@ -1,0 +1,135 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using SimpleSSLToolkit.Core.Certificates;
+
+namespace SimpleSSLToolkit.Core.Formats;
+
+public enum ExportFormat
+{
+    /// <summary>Certificate as PEM text (.crt), optionally followed by its chain.</summary>
+    PemCertificate,
+
+    /// <summary>Certificate, chain and private key together in one PEM file.</summary>
+    PemWithKey,
+
+    /// <summary>Certificate alone in binary form (.cer).</summary>
+    DerCertificate,
+
+    /// <summary>Certificate and chain, no key (.p7b).</summary>
+    P7b,
+
+    /// <summary>Certificate, chain and private key in one password-protected file (.pfx).</summary>
+    Pfx,
+
+    /// <summary>Private key alone, modern encoding, optionally password-protected (.key).</summary>
+    KeyPkcs8,
+
+    /// <summary>Private key alone in the older RSA / EC encoding, never password-protected (.key).</summary>
+    KeyTraditional,
+}
+
+public sealed record ExportOptions(ExportFormat Format)
+{
+    /// <summary>Required for PFX. Optional for PKCS#8 keys and the combined PEM, where it protects the key.</summary>
+    public string? Password { get; init; }
+
+    /// <summary>Add the intermediate certificates, where the format can hold them.</summary>
+    public bool IncludeChain { get; init; } = true;
+
+    /// <summary>PFX only: use the old 3DES/SHA-1 protection that old Windows and Java versions need.</summary>
+    public bool LegacyEncryption { get; init; }
+}
+
+/// <param name="Extension">Without the dot, e.g. "pfx".</param>
+public sealed record ExportedFile(string Extension, byte[] Content);
+
+/// <summary>Writes a certificate, its chain and its key in any supported format.</summary>
+public static class Exporter
+{
+    // Strong, widely supported protection for a key in a PEM file.
+    private static readonly PbeParameters KeyProtection = new(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 100_000);
+
+    /// <summary>The formats this content can be turned into, most commonly wanted first.</summary>
+    public static IReadOnlyList<ExportFormat> Available(FileContents contents)
+    {
+        var formats = new List<ExportFormat>();
+        var hasCertificate = contents.Certificate is not null;
+        var hasKey = contents.PrivateKey is not null;
+
+        if (hasCertificate && hasKey) formats.Add(ExportFormat.Pfx);
+        if (hasCertificate) formats.Add(ExportFormat.PemCertificate);
+        if (hasCertificate && hasKey) formats.Add(ExportFormat.PemWithKey);
+        if (hasCertificate) formats.Add(ExportFormat.DerCertificate);
+        if (hasCertificate) formats.Add(ExportFormat.P7b);
+        if (hasKey) formats.Add(ExportFormat.KeyPkcs8);
+        if (hasKey) formats.Add(ExportFormat.KeyTraditional);
+        return formats;
+    }
+
+    public static bool CanHoldChain(ExportFormat format) =>
+        format is ExportFormat.PemCertificate or ExportFormat.PemWithKey or ExportFormat.P7b or ExportFormat.Pfx;
+
+    public static bool TakesPassword(ExportFormat format) =>
+        format is ExportFormat.Pfx or ExportFormat.KeyPkcs8 or ExportFormat.PemWithKey;
+
+    public static bool RequiresPassword(ExportFormat format) => format is ExportFormat.Pfx;
+
+    /// <exception cref="CertificateInputException">The content cannot be written in that format, or a required password is missing.</exception>
+    public static ExportedFile Export(FileContents contents, ExportOptions options)
+    {
+        if (!Available(contents).Contains(options.Format))
+            throw new CertificateInputException("Format", "This file does not contain what that format needs.");
+
+        var password = string.IsNullOrEmpty(options.Password) ? null : options.Password;
+        if (RequiresPassword(options.Format) && password is null)
+            throw new CertificateInputException("Password",
+                "A PFX file needs a password. It protects the private key inside, and you will be asked for it when you import the file.");
+
+        var certificate = contents.Certificate;
+        var key = contents.PrivateKey;
+        // Only the certificate's real issuers belong in the output, not unrelated extras.
+        var chain = options.IncludeChain && certificate is not null
+            ? Library.LibraryStore.OrderChain(certificate, contents.Others.ToList())
+            : [];
+
+        return options.Format switch
+        {
+            ExportFormat.PemCertificate => new ExportedFile(chain.Count > 0 ? "pem" : "crt", Ascii(CertificateFile.ToPem([certificate!, .. chain]))),
+            ExportFormat.PemWithKey => new ExportedFile("pem", Ascii(CertificateFile.ToPem([certificate!, .. chain]) + Pkcs8Pem(key!, password) + "\n")),
+            ExportFormat.DerCertificate => new ExportedFile("cer", certificate!.RawData),
+            ExportFormat.P7b => new ExportedFile("p7b", new X509Certificate2Collection((X509Certificate2[])[certificate!, .. chain]).Export(X509ContentType.Pkcs7)!),
+            ExportFormat.Pfx => new ExportedFile("pfx", Pfx(certificate!, key!, chain, password!, options.LegacyEncryption)),
+            ExportFormat.KeyPkcs8 => new ExportedFile("key", Ascii(Pkcs8Pem(key!, password) + "\n")),
+            ExportFormat.KeyTraditional => new ExportedFile("key", Ascii(TraditionalPem(key!) + "\n")),
+            _ => throw new ArgumentOutOfRangeException(nameof(options)),
+        };
+    }
+
+    private static byte[] Ascii(string text) => Encoding.ASCII.GetBytes(text);
+
+    private static string Pkcs8Pem(AsymmetricAlgorithm key, string? password) =>
+        password is null ? key.ExportPkcs8PrivateKeyPem() : key.ExportEncryptedPkcs8PrivateKeyPem(password, KeyProtection);
+
+    private static string TraditionalPem(AsymmetricAlgorithm key) => key switch
+    {
+        RSA rsa => rsa.ExportRSAPrivateKeyPem(),
+        ECDsa ec => ec.ExportECPrivateKeyPem(),
+        _ => throw new CertificateInputException("Format", "This key type has no traditional format."),
+    };
+
+    private static byte[] Pfx(X509Certificate2 certificate, AsymmetricAlgorithm key, List<X509Certificate2> chain, string password, bool legacy)
+    {
+        using var withKey = key switch
+        {
+            RSA rsa => certificate.CopyWithPrivateKey(rsa),
+            ECDsa ec => certificate.CopyWithPrivateKey(ec),
+            _ => throw new CertificateInputException("Format", "This key type cannot be put in a PFX file."),
+        };
+
+        var collection = new X509Certificate2Collection((X509Certificate2[])[withKey, .. chain]);
+        return collection.ExportPkcs12(
+            legacy ? Pkcs12ExportPbeParameters.Pkcs12TripleDesSha1 : Pkcs12ExportPbeParameters.Pbes2Aes256Sha256,
+            password);
+    }
+}

@@ -78,7 +78,7 @@ Each milestone ends with a runnable exe.
 1. **Skeleton:** solution, app shell and navigation, `HelpTip` control and help resource file, single-file publish.
 2. **Core engine:** key generation, CSR, self-signed, CA signing, `defaults.json`, tests.
 3. **Library and pending requests:** storage, the CSR form, completing a request.
-4. **Convert and inspect:** format detection, all conversions, format guide.
+4. **Convert and inspect:** format detection, conversions, format guide. Done for PEM, DER, PFX (modern and legacy), P7B, PKCS#8 and traditional keys. Still to do (needs BouncyCastle): OpenSSH and PuTTY PPK keys, and reading old OpenSSL-encrypted PEM keys.
 5. **Self-signed and CA screens.**
 6. **Windows store:** browse, import/export, store-backed pending requests.
 7. **Settings and updates:** defaults editor, replaceable BouncyCastle with self-tests, update check.
