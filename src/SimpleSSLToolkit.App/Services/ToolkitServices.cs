@@ -9,7 +9,7 @@ namespace SimpleSSLToolkit.App.Services;
 /// <summary>Everything the screens share, all rooted in one data folder.</summary>
 public sealed class ToolkitServices
 {
-    public ToolkitServices(string dataDirectory)
+    public ToolkitServices(string dataDirectory, SimpleSSLToolkit.Core.Platform.ICertificateStore? systemStore = null)
     {
         DataDirectory = dataDirectory;
         SettingsStore = new SettingsStore(dataDirectory);
@@ -20,7 +20,8 @@ public sealed class ToolkitServices
         DefaultsWarnings = defaults.Warnings;
 
         Engine = new CertificateEngine(Defaults);
-        Library = new LibraryStore(dataDirectory);
+        SystemStore = systemStore;
+        Library = new LibraryStore(dataDirectory, systemStore: systemStore);
     }
 
     public string DataDirectory { get; }
@@ -33,4 +34,7 @@ public sealed class ToolkitServices
 
     public CertificateEngine Engine { get; }
     public LibraryStore Library { get; }
+
+    /// <summary>The Windows certificate store. Null on other systems, where those features are hidden.</summary>
+    public SimpleSSLToolkit.Core.Platform.ICertificateStore? SystemStore { get; }
 }

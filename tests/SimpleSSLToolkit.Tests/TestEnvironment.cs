@@ -48,15 +48,19 @@ public sealed class FakeInteraction : IInteraction
 /// <summary>A complete app (minus the window) over a throwaway data folder.</summary>
 public sealed class TestEnvironment : IDisposable
 {
-    public TestEnvironment(Action<string>? prepareDataDirectory = null)
+    public TestEnvironment(Action<string>? prepareDataDirectory = null, bool withStore = true)
     {
         DataDirectory = Directory.CreateTempSubdirectory("sslkit-app-").FullName;
         prepareDataDirectory?.Invoke(DataDirectory);
-        Services = new ToolkitServices(DataDirectory);
+        Store = withStore ? new FakeStore() : null;
+        Services = new ToolkitServices(DataDirectory, Store);
         Main = new MainViewModel(Services, Interaction);
     }
 
     public string DataDirectory { get; }
+
+    /// <summary>Stands in for the Windows certificate store; null to act like a system without one.</summary>
+    public FakeStore? Store { get; }
     public ToolkitServices Services { get; }
     public FakeInteraction Interaction { get; } = new();
     public MainViewModel Main { get; }

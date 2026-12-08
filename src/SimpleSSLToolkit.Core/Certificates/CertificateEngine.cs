@@ -29,6 +29,12 @@ public sealed class CertificateEngine(CryptoDefaults defaults, TimeProvider? clo
     public CertificateRequestResult CreateRequest(CertificateDetails details)
     {
         using var key = GenerateKey(details.Key);
+        return new CertificateRequestResult(CreateRequestPem(details, key), key.ExportPkcs8PrivateKeyPem());
+    }
+
+    /// <summary>Creates a signing request (CSR) for a key that already exists, such as one held by Windows.</summary>
+    public string CreateRequestPem(CertificateDetails details, AsymmetricAlgorithm key)
+    {
         var names = NamesFor(details.Subject.CommonName, details.AlternativeNames, details.Purpose);
         var request = NewRequest(BuildName(details.Subject), key, HashFor(details.Hash));
 
@@ -37,7 +43,7 @@ public sealed class CertificateEngine(CryptoDefaults defaults, TimeProvider? clo
         if (names.Count > 0)
             request.CertificateExtensions.Add(BuildAlternativeNames(names));
 
-        return new CertificateRequestResult(request.CreateSigningRequestPem(), key.ExportPkcs8PrivateKeyPem());
+        return request.CreateSigningRequestPem();
     }
 
     // ---- Certificates -----------------------------------------------------
@@ -198,6 +204,28 @@ public sealed class CertificateEngine(CryptoDefaults defaults, TimeProvider? clo
         using var key = (AsymmetricAlgorithm?)certificate.GetRSAPrivateKey() ?? certificate.GetECDsaPrivateKey()
                         ?? throw new CertificateInputException("Certificate", "This certificate has no private key with it.");
         return key.ExportPkcs8PrivateKeyPem();
+    }
+
+    /// <summary>The key that would be made for this request: the default when none is asked for. Refuses unsafe or unknown choices.</summary>
+    public KeySpec CheckKey(KeySpec? requested = null)
+    {
+        var spec = requested ?? defaults.DefaultKey;
+        if (spec.Kind == KeyKind.Rsa)
+        {
+            if (!CryptoDefaults.RsaKeySizes.Contains(spec.Size))
+                throw new CertificateInputException("Key",
+                    $"RSA keys must be {string.Join(", ", CryptoDefaults.RsaKeySizes)} bits. {spec.Size} is not supported.");
+            if (spec.Size < defaults.MinimumRsaKeySize)
+                throw new CertificateInputException("Key",
+                    $"RSA keys smaller than {defaults.MinimumRsaKeySize} bits are no longer considered safe.");
+        }
+        else if (spec.Kind != KeyKind.Ecdsa || spec.Size is not (256 or 384 or 521))
+        {
+            throw new CertificateInputException("Key",
+                $"ECDSA keys must use the P-256, P-384 or P-521 curve. {spec.Size} is not supported.");
+        }
+
+        return spec;
     }
 
     public AsymmetricAlgorithm GenerateKey(KeySpec? requested = null)

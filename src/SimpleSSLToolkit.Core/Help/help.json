@@ -44,7 +44,7 @@
   "screen.winstore": {
     "title": "Windows certificate store",
     "summary": "Browse the certificates Windows holds, and move certificates in or out.",
-    "text": "Windows keeps certificates in a built-in store that IIS, Remote Desktop, Exchange and many other products read from. Here you can look through it, copy a certificate from the toolkit into it, or export one from it.",
+    "text": "Windows keeps certificates in a built-in store that IIS, Remote Desktop, Exchange and many other products read from. Here you can look through it, install a certificate from the toolkit into it, copy one out of it into My certificates, or remove one.",
     "result": "Certificates placed where Windows software can use them, or copied out for use elsewhere."
   },
   "screen.settings": {
@@ -154,6 +154,54 @@
     "text": "How many days the certificate is valid for, counted from now. After that, software will reject it and a new one must be made and installed. Shorter periods are safer if a key is ever stolen; longer ones mean less work. A certificate signed by an authority cannot outlast the authority, and the toolkit will tell you the longest period allowed.",
     "when": "Shorten it for short-lived tests. Lengthen it for equipment that is awkward to update, but note that Apple devices reject server certificates valid for more than 825 days, even from your own authority.",
     "recommended": "365 days (one year)."
+  },
+  "request.keyLocation": {
+    "title": "Where to keep the private key",
+    "text": "Every request has a private key that must be kept until the certificate comes back. The toolkit can keep it in its own data folder as an ordinary file, or ask Windows to hold it. A key held by Windows never touches the data folder, and when you complete the request the finished certificate is installed straight into the Windows Personal store, ready for IIS, Remote Desktop and other Windows software.",
+    "when": "Choose Windows when the certificate is for this very machine. \"For this computer\" is what services such as IIS need, and requires running the toolkit as administrator. \"For my user account\" suits certificates only you use, such as signing or client sign-in. Choose the toolkit when the certificate is for another server or a non-Windows product.",
+    "recommended": "In the toolkit, unless the certificate will be used on this Windows machine."
+  },
+  "winstore.location": {
+    "title": "Whose certificates",
+    "text": "Windows keeps two separate sets of certificates. \"My user account\" is private to the person signed in. \"This computer\" is shared by everyone and by background services such as IIS, and changing it needs administrator rights.",
+    "when": "Use \"This computer\" for anything a service or website on this machine must use or trust. Use \"My user account\" for things only you use.",
+    "recommended": "\"This computer\" for server certificates; \"My user account\" otherwise."
+  },
+  "winstore.store": {
+    "title": "Store",
+    "text": "Each set is divided into stores by purpose. Personal holds your own certificates and their private keys. Trusted Root Certification Authorities holds the authorities this machine trusts completely. Intermediate Certification Authorities holds the links between a root and a certificate. Trusted People holds single certificates trusted directly. Trusted Publishers holds code-signing certificates whose software may run. The line under the boxes describes the store you picked.",
+    "when": "Pick the store before installing: the toolkit installs into the store being shown, and suggests the usual one for the certificate you chose.",
+    "recommended": "Personal for a certificate with a key; Trusted Root for your own authority's certificate."
+  },
+  "winstore.search": {
+    "title": "Search",
+    "text": "Narrows the list to certificates whose name, issuer, domain names or thumbprint contain what you type. Several words must all match.",
+    "when": "Useful in Trusted Root, which holds a hundred or more certificates on most machines.",
+    "recommended": "Leave empty to see everything."
+  },
+  "winstore.details": {
+    "title": "Certificate in Windows",
+    "text": "The facts about the selected certificate as Windows holds it. \"Copy to My certificates\" puts a copy in the toolkit so it can be exported in any format; the private key comes too when Windows allows it out. \"Remove from Windows\" takes the certificate out of this store.",
+    "when": "Copy a certificate out to move it to another server or convert it. Remove only certificates you put there yourself, or that you are sure nothing uses.",
+    "recommended": "Copy before removing, so there is a way back."
+  },
+  "winstore.installSource": {
+    "title": "Certificate to install",
+    "text": "A certificate from My certificates to put into the Windows store shown above. If it has a private key and the store is Personal, the key is installed with it. Any intermediate certificates stored with it go into the Intermediate store automatically. Root authorities are never installed as a side effect: trusting one is always your own explicit choice.",
+    "when": "Use it to make a certificate available to IIS and other Windows software, or to make this machine trust your own authority.",
+    "recommended": "Check the suggested store in the note below before installing."
+  },
+  "winstore.exportable": {
+    "title": "Allow the key to be exported later",
+    "text": "Decides whether Windows will let the private key be copied back out after it is installed. If not allowed, the key can be used on this machine but never exported again, by anyone, including you.",
+    "when": "Turn it off on a production server to make a stolen copy harder to take, provided you keep another copy of the key somewhere safe, such as in the toolkit. Leave it on if this is the only copy.",
+    "recommended": "On, unless you have a deliberate reason and a backup."
+  },
+  "library.install": {
+    "title": "Install in Windows",
+    "text": "Opens the Windows certificate store screen with this certificate chosen and the usual store for it selected, ready to install.",
+    "when": "Use it when Windows software on this machine should use or trust the certificate.",
+    "recommended": "Not needed for certificates meant for other machines; export those instead."
   },
   "ca.authorities": {
     "title": "Your authorities",

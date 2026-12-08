@@ -18,15 +18,22 @@ public partial class MainViewModel : ViewModelBase
             Navigate("screen.convert");
         }
 
+        var winStore = new WinStoreViewModel(services);
+        void Install(SimpleSSLToolkit.Core.Library.StoredCertificate certificate)
+        {
+            Navigate("screen.winstore");
+            winStore.Prepare(certificate);
+        }
+
         PageViewModel[] tasks =
         [
             new RequestViewModel(services, interaction, Navigate),
             new PendingViewModel(services, interaction, Navigate),
-            new LibraryViewModel(services, interaction, Navigate, Export),
+            new LibraryViewModel(services, interaction, Navigate, Export, services.SystemStore is null ? null : Install),
             convert,
             new SelfSignedViewModel(services, interaction, Navigate, Export),
             new AuthorityViewModel(services, interaction, Navigate, Export),
-            new PlaceholderViewModel("screen.winstore", 6),
+            winStore,
         ];
 
         var home = new HomeViewModel(tasks, page => CurrentPage = page);

@@ -9,11 +9,30 @@ using SimpleSSLToolkit.Core.Library;
 
 namespace SimpleSSLToolkit.App.ViewModels;
 
+/// <param name="Machine">Null: keep the key in the toolkit. Otherwise keep it in Windows, for the computer (true) or the user (false).</param>
+public sealed record KeyLocationOption(bool? Machine, string Label);
+
 /// <summary>Creates a certificate request (CSR) and parks it under Pending requests.</summary>
 public partial class RequestViewModel(ToolkitServices services, IInteraction interaction, Action<string> navigate)
     : PageViewModel("screen.request")
 {
     public CertificateFormViewModel Form { get; } = new(services.Defaults);
+
+    public System.Collections.Generic.IReadOnlyList<KeyLocationOption> KeyLocations { get; } =
+    [
+        new(null, "In the toolkit"),
+        new(false, "In Windows, for my user account"),
+        new(true, "In Windows, for this computer (needs administrator)"),
+    ];
+
+    /// <summary>The choice is only offered where there is a Windows store to keep the key in.</summary>
+    public bool CanChooseKeyLocation => services.SystemStore is not null;
+
+    [ObservableProperty]
+    public partial KeyLocationOption? KeyLocation { get; set; }
+
+    [ObservableProperty]
+    public partial string KeyNote { get; set; } = "";
 
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
@@ -41,12 +60,44 @@ public partial class RequestViewModel(ToolkitServices services, IInteraction int
         {
             var details = Form.ToDetails();
             // Making a large key can take a few seconds; keep the window responsive.
-            var result = await Task.Run(() => services.Engine.CreateRequest(details));
-            Created = services.Library.AddPending(result);
-            CsrPem = result.CsrPem;
+            if (KeyLocation?.Machine is { } machine && services.SystemStore is { } store)
+            {
+                var (created, csr) = await Task.Run(() =>
+                {
+                    var spec = services.Engine.CheckKey(details.Key);
+                    var reference = store.CreateKey(spec, machine);
+                    try
+                    {
+                        using var key = store.OpenKey(reference);
+                        var pem = services.Engine.CreateRequestPem(details, key);
+                        return (services.Library.AddPending(pem, reference), pem);
+                    }
+                    catch
+                    {
+                        store.DeleteKey(reference);
+                        throw;
+                    }
+                });
+                KeyNote = "The private key was made at the same time and is held by Windows. When the certificate arrives and you add it under Pending requests, it is installed in the Windows Personal store "
+                          + (machine ? "of this computer" : "of your user account") + ", ready to use.";
+                CsrPem = csr;
+                Created = created;
+            }
+            else
+            {
+                var result = await Task.Run(() => services.Engine.CreateRequest(details));
+                KeyNote = "The private key was made at the same time and is kept here in the toolkit. You never need to send it to anyone.";
+                CsrPem = result.CsrPem;
+                Created = services.Library.AddPending(result);
+            }
+
             Notice = null;
         }
         catch (CertificateInputException e)
+        {
+            ErrorMessage = e.Message;
+        }
+        catch (SimpleSSLToolkit.Core.Platform.StoreAccessException e)
         {
             ErrorMessage = e.Message;
         }
@@ -82,6 +133,7 @@ public partial class RequestViewModel(ToolkitServices services, IInteraction int
     private void Another()
     {
         Form.Clear();
+        KeyLocation = KeyLocations[0];
         Created = null;
         CsrPem = null;
         Notice = null;

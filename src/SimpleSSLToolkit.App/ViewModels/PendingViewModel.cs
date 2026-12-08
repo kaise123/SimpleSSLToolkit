@@ -19,7 +19,8 @@ public partial class PendingItemViewModel(PendingRequest request, PendingViewMod
 
     public string Covers => Request.Names.Count == 0 ? "No domain names listed" : "Covers: " + string.Join(", ", Request.Names);
 
-    public string Facts => $"Created {Request.Created.ToLocalTime():d MMMM yyyy 'at' HH:mm} · {Request.KeyDescription} key";
+    public string Facts => $"Created {Request.Created.ToLocalTime():d MMMM yyyy 'at' HH:mm} · {Request.KeyDescription} key"
+                           + (Request.SystemKey is { } key ? $" held by Windows ({(key.Machine ? "this computer" : "your user account")})" : "");
 
     [ObservableProperty]
     public partial bool IsConfirmingDelete { get; set; }
@@ -102,7 +103,7 @@ public partial class PendingViewModel(ToolkitServices services, IInteraction int
             services.Library.DeletePending(item.Request.Id);
             Report($"The request for {item.Name} and its private key were deleted.");
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SimpleSSLToolkit.Core.Platform.StoreAccessException)
         {
             Report($"The request could not be deleted: {e.Message}", isError: true);
         }
@@ -122,7 +123,9 @@ public partial class PendingViewModel(ToolkitServices services, IInteraction int
                 1 => " The intermediate certificate that came with it was kept too.",
                 var n => $" The {n} intermediate certificates that came with it were kept too.",
             };
-            Report($"Done. The certificate for {result.RequestName} is complete and is now in My certificates with its private key.{chain}");
+            Report(result.InstalledInSystem
+                ? $"Done. The certificate for {result.RequestName} is installed in the Windows Personal store with its private key, ready for IIS and other Windows software. A copy without the key is in My certificates so you are warned before it expires.{chain}"
+                : $"Done. The certificate for {result.RequestName} is complete and is now in My certificates with its private key.{chain}");
             JustCompleted = true;
         }
         catch (CertificateInputException e)

@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using SimpleSSLToolkit.Core.Certificates;
+using SimpleSSLToolkit.Core.Platform;
 
 namespace SimpleSSLToolkit.Core.Library;
 
@@ -17,6 +19,9 @@ public sealed record PendingRequest(
 {
     public string CsrPath => Path.Combine(Folder, LibraryStore.RequestFile);
     public string KeyPath => Path.Combine(Folder, LibraryStore.KeyFile);
+
+    /// <summary>Set when the private key is held by Windows instead of in the folder.</summary>
+    public SystemKeyReference? SystemKey { get; init; }
 }
 
 public sealed record StoredCertificate(
@@ -45,7 +50,8 @@ public sealed record StoredCertificate(
 
 /// <param name="Certificate">The finished certificate, now in the library.</param>
 /// <param name="RequestName">The pending request it completed.</param>
-public sealed record CompletionResult(StoredCertificate Certificate, string RequestName);
+/// <param name="InstalledInSystem">The key was held by Windows, so the certificate was installed there with it.</param>
+public sealed record CompletionResult(StoredCertificate Certificate, string RequestName, bool InstalledInSystem = false);
 
 /// <summary>
 /// The toolkit's own collection, kept as ordinary files in the data folder:
@@ -58,12 +64,13 @@ public sealed record CompletionResult(StoredCertificate Certificate, string Requ
 /// time they were made, then the name, so they are easy to find by hand.
 /// Files are unencrypted by design: the toolkit is for trusted machines.
 /// </summary>
-public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = null)
+public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = null, ICertificateStore? systemStore = null)
 {
     public const string RequestFile = "request.csr";
     public const string KeyFile = "private.key";
     public const string CertificateFileName = "certificate.crt";
     public const string ChainFile = "chain.pem";
+    public const string SystemKeyFile = "windows-key.json";
 
     private const string IdTimeFormat = "yyyyMMdd-HHmmss";
 
@@ -83,13 +90,29 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
         return ReadPending(folder)!;
     }
 
+    /// <summary>Records a request whose private key is held by Windows rather than in a file.</summary>
+    public PendingRequest AddPending(string csrPem, SystemKeyReference systemKey)
+    {
+        var name = CertificateInfo.DisplayName(LoadRequest(csrPem).SubjectName);
+        var folder = NewFolder(PendingDirectory, name);
+        File.WriteAllText(Path.Combine(folder, RequestFile), csrPem);
+        File.WriteAllText(Path.Combine(folder, SystemKeyFile), JsonSerializer.Serialize(systemKey, CoreJsonContext.Default.SystemKeyReference));
+        return ReadPending(folder)!;
+    }
+
     /// <summary>Newest first. Folders that cannot be read are skipped.</summary>
     public IReadOnlyList<PendingRequest> ListPending() =>
         Folders(PendingDirectory).Select(ReadPending).OfType<PendingRequest>()
             .OrderByDescending(p => p.Created).ThenByDescending(p => p.Id, StringComparer.Ordinal).ToList();
 
     /// <summary>Deletes the request and its private key. This cannot be undone.</summary>
-    public void DeletePending(string id) => DeleteFolder(PendingDirectory, id);
+    public void DeletePending(string id)
+    {
+        var held = ListPending().FirstOrDefault(p => p.Id == id)?.SystemKey;
+        DeleteFolder(PendingDirectory, id);
+        if (held is not null)
+            systemStore?.DeleteKey(held);
+    }
 
     /// <summary>
     /// Takes the file a provider sent back, finds the pending request whose
@@ -104,6 +127,13 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
         {
             foreach (var pending in ListPending())
             {
+                if (pending.SystemKey is { } systemKey)
+                {
+                    if (CompleteInSystem(pending, systemKey, certificates) is { } installed)
+                        return installed;
+                    continue;
+                }
+
                 var keyPem = File.ReadAllText(pending.KeyPath);
                 using var key = CertificateEngine.LoadPrivateKey(keyPem);
                 var match = certificates.FirstOrDefault(c => CertificateEngine.KeyMatches(c, key));
@@ -127,6 +157,42 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
             "This certificate does not belong to any pending request here. " +
             "If your provider sent several files, use the one named after your domain, not the \"CA bundle\" or \"intermediate\" file. " +
             "If the request was made on another machine or with another tool, its private key is not in this toolkit.");
+    }
+
+    private CompletionResult? CompleteInSystem(PendingRequest pending, SystemKeyReference systemKey, IReadOnlyList<X509Certificate2> certificates)
+    {
+        if (systemStore is null)
+            return null;
+
+        X509Certificate2? match;
+        try
+        {
+            using var key = systemStore.OpenKey(systemKey);
+            match = certificates.FirstOrDefault(c => CertificateEngine.KeyMatches(c, key));
+        }
+        catch (StoreAccessException)
+        {
+            // The key is gone or out of reach; this request cannot be the one.
+            return null;
+        }
+
+        if (match is null)
+            return null;
+
+        var others = certificates.Where(c => !ReferenceEquals(c, match)).ToList();
+        try
+        {
+            systemStore.InstallForKey(match, systemKey, others);
+        }
+        catch (StoreAccessException e)
+        {
+            throw new CertificateInputException("File", e.Message);
+        }
+
+        // Keep a copy (without the key) so expiry warnings still cover it.
+        var stored = WriteCertificate(match, null, others);
+        Directory.Delete(pending.Folder, recursive: true);
+        return new CompletionResult(stored, pending.Name, InstalledInSystem: true);
     }
 
     // ---- Certificates -----------------------------------------------------
@@ -232,8 +298,16 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
         try
         {
             var request = LoadRequest(File.ReadAllText(Path.Combine(folder, RequestFile)));
+            SystemKeyReference? systemKey = null;
             if (!File.Exists(Path.Combine(folder, KeyFile)))
-                return null;
+            {
+                var reference = Path.Combine(folder, SystemKeyFile);
+                systemKey = File.Exists(reference)
+                    ? JsonSerializer.Deserialize(File.ReadAllText(reference), CoreJsonContext.Default.SystemKeyReference)
+                    : null;
+                if (systemKey is null || string.IsNullOrWhiteSpace(systemKey.Name))
+                    return null;
+            }
 
             return new PendingRequest(
                 Id: Path.GetFileName(folder),
@@ -242,9 +316,9 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
                 Subject: request.SubjectName.Name,
                 Names: CertificateInfo.Names(request.CertificateExtensions),
                 KeyDescription: CertificateInfo.DescribeKey(request.PublicKey),
-                Created: CreatedTime(folder));
+                Created: CreatedTime(folder)) { SystemKey = systemKey };
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or ArgumentException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or ArgumentException or JsonException)
         {
             return null;
         }

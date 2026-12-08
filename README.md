@@ -64,7 +64,7 @@ To run from source: `dotnet run --project src/SimpleSSLToolkit.App`.
 
 - `src/SimpleSSLToolkit.Core`: all certificate and key logic, and the help text (`Help/help.json`). No UI.
 - `src/SimpleSSLToolkit.App`: the Avalonia user interface.
-- `src/SimpleSSLToolkit.Windows`: Windows certificate store integration (not built yet).
+- `src/SimpleSSLToolkit.Windows`: Windows certificate store and key storage, behind the `ICertificateStore` interface in Core.
 - `tests/SimpleSSLToolkit.Tests`: tests, including key files made by ssh-keygen and OpenSSL under `Fixtures/` (throwaway test keys, password `s3cret!`).
 
 ### Rules the tests enforce

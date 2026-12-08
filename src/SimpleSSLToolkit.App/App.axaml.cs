@@ -20,7 +20,7 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var services = new ToolkitServices(AppPaths.DataDirectory);
+            var services = new ToolkitServices(AppPaths.DataDirectory, System.OperatingSystem.IsWindows() ? new SimpleSSLToolkit.Windows.WindowsCertificateStore() : null);
             ApplyTheme(services.Settings.Theme);
 
             var window = new MainWindow();

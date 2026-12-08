@@ -12,6 +12,17 @@
         <StackPanel IsVisible="{Binding IsEditing}" Spacing="20" MaxWidth="560" HorizontalAlignment="Left">
             <parts:CertificateFormView DataContext="{Binding Form}" />
 
+            <c:Field HelpId="request.keyLocation" IsVisible="{Binding CanChooseKeyLocation}">
+                <ComboBox ItemsSource="{Binding KeyLocations}" SelectedItem="{Binding KeyLocation}" MinWidth="320"
+                          PlaceholderText="In the toolkit">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:KeyLocationOption">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </c:Field>
+
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"
                        Foreground="{DynamicResource ErrorTextBrush}"
                        IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -33,7 +44,7 @@
                 <TextBlock FontWeight="SemiBold" Text="What to do next" />
                 <TextBlock TextWrapping="Wrap" Text="1. Copy or save the request below and give it to your certificate provider. They usually ask you to paste it into their order form." />
                 <TextBlock TextWrapping="Wrap" Text="2. When they send your certificate, open Pending requests and add the file there." />
-                <TextBlock TextWrapping="Wrap" Opacity="0.85" Text="The private key was made at the same time and is kept here in the toolkit. You never need to send it to anyone." />
+                <TextBlock TextWrapping="Wrap" Opacity="0.85" Text="{Binding KeyNote}" />
             </StackPanel>
 
             <c:Field HelpId="request.csrText">

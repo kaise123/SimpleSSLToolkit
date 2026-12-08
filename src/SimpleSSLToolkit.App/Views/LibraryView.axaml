@@ -46,6 +46,8 @@
 
                 <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsConfirmingDelete}">
                     <Button Classes="accent" Content="Export or convert…" Command="{Binding ExportCommand}" />
+                    <Button Content="Install in Windows…" Command="{Binding InstallCommand}" IsVisible="{Binding CanInstall}" />
+                    <c:HelpTip HelpId="library.install" IsVisible="{Binding CanInstall}" />
                     <Button Content="Show files" Command="{Binding ShowFilesCommand}" />
                     <Button Content="Delete…" Command="{Binding AskDeleteCommand}" />
                 </StackPanel>
