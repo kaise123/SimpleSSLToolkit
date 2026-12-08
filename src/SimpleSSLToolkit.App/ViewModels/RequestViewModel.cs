@@ -18,7 +18,11 @@ public partial class RequestViewModel(ToolkitServices services, IInteraction int
 {
     public CertificateFormViewModel Form { get; } = new(services.Defaults);
 
-    public override void OnShown() => Form.ApplyDefaults();
+    public override void OnShown()
+    {
+        Form.ApplyDefaults();
+        KeyLocation ??= KeyLocations[0];
+    }
 
     public System.Collections.Generic.IReadOnlyList<KeyLocationOption> KeyLocations { get; } =
     [

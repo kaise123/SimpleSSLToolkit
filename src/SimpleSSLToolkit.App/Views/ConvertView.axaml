@@ -37,6 +37,17 @@
             </ItemsControl>
         </StackPanel>
 
+        <Border IsVisible="{Binding CanAddSecondFile}" Padding="16" CornerRadius="8" Margin="0,0,0,20"
+                BorderThickness="1" BorderBrush="{DynamicResource SidebarBackgroundBrush}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="{Binding SecondFileText}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="{Binding SecondFileButton}" Command="{Binding AddSecondFileCommand}" />
+                    <c:HelpTip HelpId="convert.secondFile" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <StackPanel IsVisible="{Binding NeedsPassword}" Spacing="12" Margin="0,0,0,20" MaxWidth="420" HorizontalAlignment="Left">
             <c:Field HelpId="convert.openPassword">
                 <TextBox Text="{Binding OpenPassword}" PasswordChar="•" MinWidth="320" />

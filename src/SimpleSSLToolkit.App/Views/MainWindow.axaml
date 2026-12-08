@@ -3,7 +3,7 @@
         xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
         x:Class="SimpleSSLToolkit.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Icon="/Assets/avalonia-logo.ico"
+        Icon="/Assets/app.ico"
         Width="1120" Height="740" MinWidth="820" MinHeight="520"
         WindowStartupLocation="CenterScreen"
         Title="Simple SSL Toolkit">

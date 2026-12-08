@@ -24,13 +24,6 @@ public partial class HomeViewModel(IReadOnlyList<PageViewModel> tasks, Action<Pa
     private void Open(PageViewModel page) => navigate(page);
 }
 
-/// <summary>Stands in for a screen that a later milestone builds.</summary>
-public class PlaceholderViewModel(string helpId, int milestone) : PageViewModel(helpId)
-{
-    public int Milestone { get; } = milestone;
-
-    public string Notice { get; } = "This screen is not built yet. It is planned for a later version of the toolkit.";
-}
 
 public sealed record ThemeOption(string Value, string Label);
 

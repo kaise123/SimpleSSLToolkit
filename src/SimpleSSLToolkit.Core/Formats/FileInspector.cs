@@ -77,6 +77,40 @@ public static partial class FileInspector
 {
     private const X509KeyStorageFlags PfxFlags = X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable;
 
+    public const string CombinedName = "Certificate and private key, from two files";
+
+    /// <summary>
+    /// Joins a certificate from one file with its private key from another,
+    /// as providers often deliver them. Either may be given first. The inputs
+    /// are left untouched and can be disposed afterwards.
+    /// </summary>
+    /// <exception cref="CertificateInputException">The two do not make a pair; the message says why.</exception>
+    public static FileContents Combine(FileContents first, FileContents second)
+    {
+        var (certificates, keys) = first.Certificate is not null && !first.HasPrivateKey ? (first, second) : (second, first);
+
+        if (certificates.Certificate is null)
+            throw new CertificateInputException("File", "Neither file contains a certificate. One file must hold the certificate and the other its private key.");
+        if (keys.EdKey is not null)
+            throw new CertificateInputException("File", "That file holds an Ed25519 key. Those are used for SSH logins and cannot belong to a certificate.");
+        if (keys.PrivateKey is not { } key)
+            throw new CertificateInputException("File", keys.Certificate is not null
+                ? "That file contains a certificate but no private key. Choose the file that holds the private key, often named .key or .pem."
+                : "That file does not contain a private key.");
+        if (certificates.PrivateKey is not null)
+            throw new CertificateInputException("File", "Both files contain a private key. One file must hold only the certificate.");
+
+        var all = new List<X509Certificate2> { certificates.Certificate };
+        all.AddRange(certificates.Others);
+        var match = all.FirstOrDefault(c => CertificateEngine.KeyMatches(c, key))
+                    ?? throw new CertificateInputException("File",
+                        "This private key does not belong to this certificate. Each certificate works only with the key that was made alongside its request. Check that both files are for the same name and were made at the same time.");
+
+        // The matched certificate may not be the one the file led with, so let the usual ordering decide what follows it.
+        var copies = all.Select(c => X509CertificateLoader.LoadCertificate(c.RawData)).ToList();
+        return Build(certificates.Kind, CombinedName, copies, KeyTools.ToPortable(key));
+    }
+
     public static FileContents Inspect(byte[] content, string? password = null)
     {
         if (string.IsNullOrEmpty(password))

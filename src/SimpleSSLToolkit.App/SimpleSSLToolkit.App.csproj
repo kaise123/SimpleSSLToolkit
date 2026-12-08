@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -7,6 +7,10 @@
     <AssemblyName>SimpleSSLToolkit</AssemblyName>
     <RootNamespace>SimpleSSLToolkit.App</RootNamespace>
     <Version>0.1.0</Version>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Product>Simple SSL Toolkit</Product>
+    <AssemblyTitle>Simple SSL Toolkit</AssemblyTitle>
+    <Description>Create, convert and install certificates and keys.</Description>
     <!-- Single-file publish: unpack Avalonia's native libraries from inside the exe. -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <!-- Run on newer .NET runtimes too (matters for the runtime-dependent build). -->

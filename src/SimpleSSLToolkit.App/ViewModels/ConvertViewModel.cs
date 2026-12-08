@@ -54,6 +54,10 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
     private FileContents? _contents;
     private bool _fromLibrary;
 
+    // A second file being joined to the first: its bytes are kept while its password is asked for.
+    private byte[]? _secondBytes;
+    private string? _secondName;
+
     public ObservableCollection<string> ContentLines { get; } = [];
 
     public ObservableCollection<TargetOption> Targets { get; } = [];
@@ -99,6 +103,16 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
     [ObservableProperty]
     public partial bool LegacyEncryption { get; set; }
 
+    /// <summary>The open file is half of a pair: a certificate without its key, or a key without its certificate.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SecondFileButton)), NotifyPropertyChangedFor(nameof(SecondFileText))]
+    public partial bool CanAddSecondFile { get; set; }
+
+    public string SecondFileButton => _contents?.Certificate is null ? "Add its certificate file…" : "Add its private key file…";
+
+    public string SecondFileText => _contents?.Certificate is null
+        ? "This is a private key on its own. If you also have its certificate in another file, add it here to save both together, for example as a PFX."
+        : "This certificate has no private key with it. If the key is in a separate file, add it here to save both together, for example as a PFX.";
+
     public bool HasSource => SourceName is not null;
 
     public bool HasError => ErrorMessage is not null;
@@ -138,7 +152,11 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
         if (_sourceBytes is not { } bytes)
             return;
 
-        var contents = await Task.Run(() => FileInspector.Inspect(bytes, password));
+        Show(await Task.Run(() => FileInspector.Inspect(bytes, password)));
+    }
+
+    private void Show(FileContents contents)
+    {
         _contents?.Dispose();
         _contents = contents;
 
@@ -158,6 +176,70 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
         HasTargets = Targets.Count > 0;
         SelectedTarget = Targets.FirstOrDefault();
         CanAddToLibrary = !_fromLibrary && contents.Certificate is not null;
+
+        var locked = contents.NeedsPassword || contents.WrongPassword;
+        CanAddSecondFile = false; // So the wording is refreshed even when the answer stays "yes".
+        CanAddSecondFile = !_fromLibrary && !locked && contents.RequestPem is null
+                           && ((contents.Certificate is not null && !contents.HasPrivateKey)
+                               || (contents.Certificate is null && contents.PrivateKey is not null));
+    }
+
+    // ---- A certificate and its key in two files ---------------------------
+
+    [RelayCommand]
+    private async Task AddSecondFileAsync()
+    {
+        if (_contents is null || !CanAddSecondFile)
+            return;
+
+        var title = _contents.Certificate is null ? "Choose the certificate file" : "Choose the private key file";
+        if (await interaction.PickFileAsync(title) is { } file)
+            await JoinAsync(file.Name, file.Content, password: null);
+    }
+
+    /// <summary>Joins a second file to the one that is open, asking for its password first if it has one.</summary>
+    public async Task JoinAsync(string name, byte[] content, string? password)
+    {
+        if (_contents is not { } open)
+            return;
+
+        StatusMessage = null;
+        using var second = await Task.Run(() => FileInspector.Inspect(content, password));
+        if (second.NeedsPassword || second.WrongPassword)
+        {
+            // Keep the first file open and ask for the second one's password in the usual box.
+            _secondBytes = content;
+            _secondName = name;
+            NeedsPassword = true;
+            ErrorMessage = second.WrongPassword
+                ? "That password did not open the file. Check it and try again."
+                : $"{name} is protected by a password. Enter it below to add it.";
+            return;
+        }
+
+        _secondBytes = null;
+        _secondName = null;
+        NeedsPassword = false;
+        OpenPassword = "";
+
+        if (!second.HasAnything)
+        {
+            ErrorMessage = second.Problem ?? $"{name} is not a certificate or key file the toolkit recognises.";
+            return;
+        }
+
+        try
+        {
+            var joined = FileInspector.Combine(open, second);
+            SourceName = $"{SourceName} + {name}";
+            Show(joined);
+            ErrorMessage = null;
+            StatusMessage = "The private key belongs to the certificate. Choose a format that holds both, such as PFX, or add the pair to My certificates.";
+        }
+        catch (CertificateInputException e)
+        {
+            ErrorMessage = e.Message;
+        }
     }
 
     private static System.Collections.Generic.IEnumerable<string> Describe(FileContents contents)
@@ -221,6 +303,12 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
     [RelayCommand]
     private async Task UnlockAsync()
     {
+        if (_secondBytes is { } second && _secondName is { } name)
+        {
+            await JoinAsync(name, second, OpenPassword);
+            return;
+        }
+
         await InspectAsync(OpenPassword);
         if (!NeedsPassword)
             OpenPassword = "";
@@ -232,6 +320,9 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
         _contents?.Dispose();
         _contents = null;
         _sourceBytes = null;
+        _secondBytes = null;
+        _secondName = null;
+        CanAddSecondFile = false;
         SourceName = null;
         FormatName = null;
         NeedsPassword = false;

@@ -4,7 +4,7 @@
         xmlns:c="using:SimpleSSLToolkit.App.Controls"
         x:Class="SimpleSSLToolkit.App.Views.Parts.AdvancedOptionsWindow"
         x:DataType="vm:CertificateFormViewModel"
-        Icon="/Assets/avalonia-logo.ico"
+        Icon="/Assets/app.ico"
         Width="520" Height="680" MinWidth="420" MinHeight="400"
         WindowStartupLocation="CenterOwner"
         Title="Advanced options">

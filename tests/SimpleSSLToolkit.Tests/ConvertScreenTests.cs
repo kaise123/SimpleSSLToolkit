@@ -295,6 +295,119 @@ public sealed class ConvertScreenTests : IDisposable
         Assert.IsType<ConvertViewModel>(_app.Main.CurrentPage);
     }
 
+    // ---- A certificate and its key in two files ---------------------------
+
+    private async Task JoinAsync(ConvertViewModel screen, byte[] content, string name)
+    {
+        _app.Interaction.FileToPick = new PickedFile(name, content);
+        await screen.AddSecondFileCommand.ExecuteAsync(null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_certificate_and_its_key_from_two_files_are_joined_in_either_order(bool certificateFirst)
+    {
+        var screen = await OpenAsync(_fullPem);
+        var certificates = await SaveAsync(screen, ExportFormat.PemCertificate);
+        var key = await SaveAsync(screen, ExportFormat.KeyPkcs8);
+
+        screen = certificateFirst ? await OpenAsync(certificates, "site.crt") : await OpenAsync(key, "site.key");
+        Assert.True(screen.CanAddSecondFile);
+        Assert.Equal(certificateFirst ? "Add its private key file…" : "Add its certificate file…", screen.SecondFileButton);
+        Assert.DoesNotContain(screen.Targets, t => t.Format == ExportFormat.Pfx);
+
+        await (certificateFirst ? JoinAsync(screen, key, "site.key") : JoinAsync(screen, certificates, "site.crt"));
+
+        Assert.Null(screen.ErrorMessage);
+        Assert.Equal(FileInspector.CombinedName, screen.FormatName);
+        Assert.Equal(certificateFirst ? "site.crt + site.key" : "site.key + site.crt", screen.SourceName);
+        Assert.StartsWith("The private key belongs to the certificate.", screen.StatusMessage);
+        Assert.StartsWith("Certificate: www.example.com, issued by Test Root CA", screen.ContentLines[0]);
+        Assert.Contains("1 other certificate: Test Root CA", screen.ContentLines);
+        Assert.Contains("Private key: ECDSA P-256", screen.ContentLines);
+        Assert.False(screen.CanAddSecondFile);
+        Assert.Equal(ExportFormat.Pfx, screen.Targets[0].Format);
+
+        using var pfx = FileInspector.Inspect(await SaveAsync(screen, ExportFormat.Pfx, "pfx-pass"), "pfx-pass");
+        Assert.Equal(_thumbprint, pfx.Certificate!.Thumbprint);
+        Assert.True(CertificateEngine.KeyMatches(pfx.Certificate, pfx.PrivateKey!));
+        Assert.Single(pfx.Others);
+
+        screen.AddToLibraryCommand.Execute(null);
+        Assert.True(Assert.Single(_app.Services.Library.ListCertificates()).HasPrivateKey);
+    }
+
+    [Fact]
+    public async Task A_password_protected_key_file_is_unlocked_before_joining()
+    {
+        var screen = await OpenAsync(_fullPem);
+        var certificate = await SaveAsync(screen, ExportFormat.DerCertificate);
+        var lockedKey = await SaveAsync(screen, ExportFormat.KeyPkcs8, "key-pass");
+
+        screen = await OpenAsync(certificate, "site.cer");
+        await JoinAsync(screen, lockedKey, "site.key");
+
+        Assert.True(screen.NeedsPassword);
+        Assert.Equal("site.key is protected by a password. Enter it below to add it.", screen.ErrorMessage);
+        Assert.Equal("DER certificate (binary)", screen.FormatName);
+
+        screen.OpenPassword = "wrong";
+        await screen.UnlockCommand.ExecuteAsync(null);
+        Assert.True(screen.NeedsPassword);
+        Assert.Equal("That password did not open the file. Check it and try again.", screen.ErrorMessage);
+
+        screen.OpenPassword = "key-pass";
+        await screen.UnlockCommand.ExecuteAsync(null);
+        Assert.False(screen.NeedsPassword);
+        Assert.Null(screen.ErrorMessage);
+        Assert.Equal("", screen.OpenPassword);
+        Assert.Equal(FileInspector.CombinedName, screen.FormatName);
+        Assert.Contains(screen.Targets, t => t.Format == ExportFormat.Pfx);
+    }
+
+    [Fact]
+    public async Task A_key_that_does_not_belong_is_refused_and_the_first_file_stays_open()
+    {
+        var screen = await OpenAsync(_fullPem);
+        var certificate = await SaveAsync(screen, ExportFormat.PemCertificate);
+        var strangerKey = Encoding.ASCII.GetBytes(_app.Services.Engine.CreateRequest(
+            new CertificateDetails(new SubjectInfo("www.example.com")) { Key = new KeySpec(KeyKind.Ecdsa, 256) }).PrivateKeyPem);
+
+        screen = await OpenAsync(certificate, "site.crt");
+        await JoinAsync(screen, strangerKey, "other.key");
+
+        Assert.StartsWith("This private key does not belong to this certificate.", screen.ErrorMessage);
+        Assert.Equal("site.crt", screen.SourceName);
+        Assert.True(screen.CanAddSecondFile);
+        Assert.Contains("Private key: none in this file", screen.ContentLines);
+
+        // The wrong kind of second file is explained too.
+        await JoinAsync(screen, certificate, "again.crt");
+        Assert.StartsWith("That file contains a certificate but no private key.", screen.ErrorMessage);
+
+        await JoinAsync(screen, File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ed25519-plain.openssh")), "id_ed25519");
+        Assert.StartsWith("That file holds an Ed25519 key.", screen.ErrorMessage);
+
+        await JoinAsync(screen, "hello"u8.ToArray(), "notes.txt");
+        Assert.NotNull(screen.ErrorMessage);
+        Assert.Equal("site.crt", screen.SourceName);
+    }
+
+    [Fact]
+    public async Task Complete_files_and_requests_do_not_offer_a_second_file()
+    {
+        var screen = await OpenAsync(_fullPem);
+        Assert.False(screen.CanAddSecondFile);
+
+        var request = _app.Services.Engine.CreateRequest(new CertificateDetails(new SubjectInfo("www.example.com")) { Key = new KeySpec(KeyKind.Ecdsa, 256) });
+        screen = await OpenAsync(Encoding.ASCII.GetBytes(request.CsrPem), "site.csr");
+        Assert.False(screen.CanAddSecondFile);
+
+        screen.ClearCommand.Execute(null);
+        Assert.False(screen.CanAddSecondFile);
+    }
+
     [Fact]
     public void Every_format_on_offer_has_a_guide_entry()
     {

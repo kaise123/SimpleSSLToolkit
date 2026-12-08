@@ -305,6 +305,12 @@
     "when": "Nothing here can be edited. A certificate's contents are fixed when it is issued.",
     "recommended": "Check the expiry date and renew before it passes."
   },
+  "convert.secondFile": {
+    "title": "Certificate and key in two files",
+    "text": "Certificate providers and Linux servers usually keep a certificate and its private key in two separate files, often named .crt and .key. Windows, IIS and many appliances want both in one file instead, usually a PFX. Open either file first, then add the other here. The toolkit checks that the key really belongs to the certificate before joining them, and tells you if it does not. If the key file has a password you are asked for it. Neither original file is changed.",
+    "when": "Use it to turn a .crt and .key pair into a PFX, or to add a certificate made elsewhere to My certificates together with its key.",
+    "recommended": "After joining, choose PFX for Windows products, or \"PEM with private key\" for products that want one text file."
+  },
   "convert.source": {
     "title": "Opening a file",
     "text": "The toolkit reads the file and works out what it is from its contents, not its name, so a wrongly named file still works. It understands PEM text, binary DER, PFX/P12 and P7B certificate files, and private keys in PKCS#8, PKCS#1, EC, OpenSSH and PuTTY (PPK) form, including password-protected ones. If a certificate and its key came as two separate files, paste or combine them into one text file first, or add the certificate to a pending request instead. Your original file is never changed.",
