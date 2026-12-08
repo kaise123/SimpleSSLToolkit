@@ -464,7 +464,7 @@ public partial class ConvertViewModel(
 
             foreach (var file in export.Files)
             {
-                await File.WriteAllBytesAsync(Path.Combine(folder, baseName + file.Suffix), file.Content);
+                await SimpleSSLToolkit.Core.FilePrivacy.WriteAsync(Path.Combine(folder, baseName + file.Suffix), file.Content);
                 QuickFiles.Add($"{baseName}{file.Suffix}: {file.Holds}");
             }
 

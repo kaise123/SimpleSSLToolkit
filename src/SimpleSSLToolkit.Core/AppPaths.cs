@@ -23,12 +23,14 @@ public static class AppPaths
             var probe = Path.Combine(portable, ".write-test-" + Guid.NewGuid().ToString("N"));
             File.WriteAllBytes(probe, []);
             File.Delete(probe);
+            FilePrivacy.RestrictFolder(portable); // Private keys are kept here.
             return portable;
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException)
         {
             var fallback = Path.Combine(fallbackRoot, "SimpleSSLToolkit");
             Directory.CreateDirectory(fallback);
+            FilePrivacy.RestrictFolder(fallback);
             return fallback;
         }
     }

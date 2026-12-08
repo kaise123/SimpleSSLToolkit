@@ -1,0 +1,64 @@
+name: Build and test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test SimpleSSLToolkit.slnx -c Release -nologo
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            rid: linux-x64
+          - runner: ubuntu-24.04-arm
+            rid: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test and package
+        shell: pwsh
+        run: ./build.ps1 -Runtime ${{ matrix.rid }}
+      - name: Start the packaged program on a virtual screen
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb imagemagick libice6 libsm6 libfontconfig1 >/dev/null
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -xzf publish/release/*-${{ matrix.rid }}-portable.tar.gz -C "$RUNNER_TEMP/app"
+          cd "$RUNNER_TEMP/app/SimpleSSLToolkit"
+          test -x ./SimpleSSLToolkit
+          xvfb-run -a -s "-screen 0 1400x900x24" bash -c '
+            ./SimpleSSLToolkit > run.log 2>&1 &
+            pid=$!
+            sleep 15
+            if ! kill -0 $pid 2>/dev/null; then echo "The program stopped by itself:"; cat run.log; exit 1; fi
+            import -window root "$GITHUB_WORKSPACE/screen-${{ matrix.rid }}.png"
+            kill $pid
+          '
+          # Private keys are kept in Data: it must be closed to other users.
+          test "$(stat -c %a Data)" = "700"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.rid }}
+          path: |
+            screen-${{ matrix.rid }}.png
+            publish/release/*
+          if-no-files-found: warn

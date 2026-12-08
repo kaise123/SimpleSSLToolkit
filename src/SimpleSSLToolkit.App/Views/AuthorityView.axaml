@@ -137,7 +137,7 @@
 
             <c:Field HelpId="ca.requestText">
                 <TextBox Text="{Binding RequestText}" AcceptsReturn="True" Height="200"
-                         FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                         FontFamily="Consolas,Menlo,DejaVu Sans Mono,Liberation Mono,monospace" FontSize="12"
                          PlaceholderText="Paste the request here, including the BEGIN and END lines" />
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <Button Content="Choose file…" Command="{Binding ChooseRequestFileCommand}" />

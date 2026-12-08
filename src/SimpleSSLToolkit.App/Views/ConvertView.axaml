@@ -125,7 +125,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock Text="How to use them" FontWeight="SemiBold" Margin="0,4,0,0" />
-                    <SelectableTextBlock Text="{Binding QuickSetup}" TextWrapping="Wrap" FontFamily="Consolas,Menlo,monospace" />
+                    <SelectableTextBlock Text="{Binding QuickSetup}" TextWrapping="Wrap" FontFamily="Consolas,Menlo,DejaVu Sans Mono,Liberation Mono,monospace" />
                 </StackPanel>
             </StackPanel>
         </Border>

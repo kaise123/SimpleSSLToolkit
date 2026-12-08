@@ -49,7 +49,7 @@
 
             <c:Field HelpId="request.csrText">
                 <TextBox Text="{Binding CsrPem, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
-                         FontFamily="Consolas,Menlo,monospace" FontSize="12" Height="240" />
+                         FontFamily="Consolas,Menlo,DejaVu Sans Mono,Liberation Mono,monospace" FontSize="12" Height="240" />
             </c:Field>
 
             <StackPanel Orientation="Horizontal" Spacing="12">

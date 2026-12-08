@@ -1,19 +1,36 @@
 # Simple SSL Toolkit
 
-A simple Windows app for everyday certificate and key work, with nothing to install. Every screen and option is explained inside the app, so you should not need to look anything up.
+A simple app for everyday certificate and key work on Windows and Linux, with nothing to install. Every screen and option is explained inside the app, so you should not need to look anything up.
 
-**Status:** version 1.1.0. Everything in the [plan](PLAN.md) is built. Windows x64 only for now; the exe is not code-signed.
+**Status:** version 1.2.0. Everything in the [plan](PLAN.md) is built. Runs on Windows x64 and on Linux x64 and ARM64; the program is not code-signed.
 
 ## Download
 
-Get a zip from the [Releases](../../releases) page and unzip it anywhere.
+Get a download from the [Releases](../../releases) page and unpack it anywhere you can write to.
 
 | Download | Size | Needs |
 |---|---|---|
-| `SimpleSSLToolkit-<version>-win-x64-portable.zip` | about 45 MB | Nothing. This is the one most people want. |
+| `SimpleSSLToolkit-<version>-win-x64-portable.zip` | about 45 MB | Nothing. This is the one most Windows users want. |
 | `SimpleSSLToolkit-<version>-win-x64-needs-dotnet.zip` | about 15 MB | The [.NET 10 Desktop or base runtime](https://dotnet.microsoft.com/download/dotnet/10.0) installed. Windows Update then keeps the .NET part patched. |
+| `SimpleSSLToolkit-<version>-linux-x64-portable.tar.gz` | about 43 MB | Nothing but a desktop. This is the one most Linux users want. |
+| `SimpleSSLToolkit-<version>-linux-x64-needs-dotnet.tar.gz` | about 13 MB | The .NET 10 runtime from your distribution or from Microsoft. |
+| `SimpleSSLToolkit-<version>-linux-arm64-…` | similar | The same two choices for 64-bit ARM (Raspberry Pi 4 and later, ARM servers and laptops). |
 
-Run `SimpleSSLToolkit.exe`. The app is not code-signed, so Windows SmartScreen may warn the first time; choose "More info", then "Run anyway".
+**Windows:** run `SimpleSSLToolkit.exe`. The app is not code-signed, so Windows SmartScreen may warn the first time; choose "More info", then "Run anyway".
+
+**Linux:**
+
+```sh
+tar -xzf SimpleSSLToolkit-*-linux-x64-portable.tar.gz
+./SimpleSSLToolkit/SimpleSSLToolkit
+```
+
+It needs a graphical desktop (X11, or Wayland through XWayland, which every mainstream desktop provides) with the usual `libX11`, `libICE`, `libSM` and `fontconfig` libraries. On Linux:
+
+- the "Windows store" screen and the choice to let Windows hold a key are not available; everything else works the same
+- the `Data` folder and every private key file the toolkit saves are readable by you alone (mode 700 and 600), which is also what `ssh` insists on
+- the public-authority check on exports uses the system's trusted roots (the `ca-certificates` package)
+- the replaceable key-format library cannot be updated from inside the app, because the publisher's signature on the download can only be checked on Windows; a new toolkit release brings the new library instead
 
 ## What it does
 
@@ -55,17 +72,19 @@ The app keeps everything in a `Data` folder next to the exe, so the whole folder
 
 ## Build
 
-Requires the .NET 10 SDK on Windows.
+Requires the .NET 10 SDK and PowerShell 7, on Windows or Linux. Either can build for both.
 
 ```powershell
 .\build.ps1
 ```
 
-This runs the tests and then writes to `publish\`:
+This runs the tests and then writes to `publish/`, for each of `win-x64`, `linux-x64` and `linux-arm64` (choose with `-Runtime`):
 
-- `portable\SimpleSSLToolkit.exe`: self-contained
-- `runtime\SimpleSSLToolkit.exe`: needs the .NET runtime
-- `release\*.zip`: the two downloads, each with this readme and the third-party notices
+- `<runtime>/portable/`: self-contained program
+- `<runtime>/runtime/`: needs the .NET runtime
+- `release/`: the downloads (`.zip` for Windows, `.tar.gz` for Linux so the program stays marked as runnable), each with this readme and the third-party notices
+
+Every push is also built and tested on Windows and on Linux x64 and ARM64 by GitHub Actions (`.github/workflows/build.yml`), which starts the packaged Linux program on a virtual screen to check that it opens.
 
 To run from source: `dotnet run --project src/SimpleSSLToolkit.App`.
 
@@ -80,18 +99,18 @@ To run from source: `dotnet run --project src/SimpleSSLToolkit.App`.
 ### Rules the tests enforce
 
 - Every screen has a header and every input sits in a `Field` with an "i" button; every help ID used has an entry in `help.json`. Adding an option without help text fails the build.
-- All use of BouncyCastle goes through `Formats/BouncyCastleBridge.cs`, so the replaceable library has one small surface. `SelfTests.cs` checks that surface against published test vectors; `SimpleSSLToolkit.exe --selftest <folder> <version>` runs it against a library in a folder and exits with 0 on success.
+- All use of BouncyCastle goes through `Formats/BouncyCastleBridge.cs`, so the replaceable library has one small surface. `SelfTests.cs` checks that surface against published test vectors; `SimpleSSLToolkit --selftest <folder> <version>` runs it against a library in a folder and exits with 0 on success.
 - Tests never use the internet: downloads go through `IWebFetcher`.
 
 ### Making a release
 
 1. Set `<Version>` in `src/SimpleSSLToolkit.App/SimpleSSLToolkit.App.csproj` and update the status line above. "Check for a newer toolkit" compares this version with the tag of the latest GitHub release, so tag releases as `v` plus the version.
 2. Run `.\build.ps1`. It refuses to publish if a test fails.
-3. Start `publish\portable\SimpleSSLToolkit.exe` once and try the changed screens.
-4. Commit, push, then create the release with the zips:
+3. Start `publish\win-x64\portable\SimpleSSLToolkit.exe` once and try the changed screens, and check that the GitHub Actions run for the commit is green (it is the only place the Linux builds are run).
+4. Commit, push, then create the release with the downloads:
 
 ```powershell
-gh release create v1.0.0 (Get-ChildItem publish\release\*.zip) --title "Simple SSL Toolkit 1.0.0" --notes-file notes.md
+gh release create v1.2.0 (Get-ChildItem publish\release\*) --title "Simple SSL Toolkit 1.2.0" --notes-file notes.md
 ```
 
 Add `--prerelease` for a preview; the in-app update check ignores pre-releases. If GitHub cannot be reached the check says so and points to the downloads page instead.

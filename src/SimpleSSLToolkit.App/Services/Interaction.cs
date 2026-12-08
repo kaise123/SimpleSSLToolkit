@@ -70,8 +70,12 @@ public sealed class WindowInteraction(Window window) : IInteraction
         if (file is null)
             return false;
 
-        await using var stream = await file.OpenWriteAsync();
-        await stream.WriteAsync(content);
+        await using (var stream = await file.OpenWriteAsync())
+            await stream.WriteAsync(content);
+
+        // On Linux a new file is readable by everyone unless told otherwise.
+        if (file.TryGetLocalPath() is { } path && SimpleSSLToolkit.Core.FilePrivacy.HoldsPrivateKey(suggestedName, content))
+            SimpleSSLToolkit.Core.FilePrivacy.RestrictFile(path);
         return true;
     }
 
