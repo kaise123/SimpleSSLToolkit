@@ -2,7 +2,7 @@
 
 A simple Windows app for everyday certificate and key work, with nothing to install. Every screen and option is explained inside the app, so you should not need to look anything up.
 
-**Status:** early preview (0.1.0). The parts listed under "What works" are usable. Self-signed certificates, your own Certificate Authority and the Windows certificate store are not built yet; their screens say so.
+**Status:** version 1.0.0. Everything in the [plan](PLAN.md) is built. Windows x64 only for now; the exe is not code-signed.
 
 ## Download
 
@@ -15,17 +15,22 @@ Get a zip from the [Releases](../../releases) page and unzip it anywhere.
 
 Run `SimpleSSLToolkit.exe`. The app is not code-signed, so Windows SmartScreen may warn the first time; choose "More info", then "Run anyway".
 
-## What works
+## What it does
 
-- **Request a certificate:** create a request (CSR) and its private key with only the essential fields; the rest is in an optional Advanced window.
-- **Pending requests:** drop in the certificate your provider sent back and it is matched to its key and completed.
-- **My certificates:** a library of your certificates with expiry warnings, export and delete.
+- **Request a certificate:** create a request (CSR) and its private key with only the essential fields; the rest is in an optional Advanced window. The key can be kept in the toolkit or held by Windows.
+- **Pending requests:** drop in the certificate your provider sent back and it is matched to its key and completed. If Windows holds the key, the certificate is installed straight into the Windows Personal store.
+- **My certificates:** a library of your certificates with expiry warnings, export, install in Windows and delete.
 - **Convert:** open any certificate or key file (choose, drop or paste). The app works out what it is and offers the formats it can become, with a guide to which products use which:
   - certificates: PEM, DER, PFX/P12 (modern or old-style protection), P7B
   - private keys: PKCS#8, traditional RSA/EC, OpenSSH, PuTTY PPK (versions 2 and 3), with or without a password
   - SSH public keys (`.pub`)
   - reads old OpenSSL password-protected keys and Ed25519 keys
-- **Help:** a searchable list of every screen, option and format.
+  - joins a certificate and its key from two separate files (for example `.crt` and `.key` into a PFX), checking that they belong together
+- **Self-signed certificate:** one short form; everything else is optional.
+- **Certificate Authority:** create your own root or intermediate authority, issue certificates from it, or sign a request (CSR) made elsewhere.
+- **Windows certificate store:** browse and search the stores of your user account and of the computer, install a certificate from the toolkit (optionally with a key that cannot be exported again), copy one out into the toolkit, or remove one. Changing the computer's stores needs "Run as administrator".
+- **Settings:** light or dark theme, the standard key type, sizes, hash and validity periods, and the update buttons described below.
+- **Help:** a searchable list of every screen, option and format. Every option also has an "i" button beside it.
 
 ## Where your files are kept
 
@@ -66,26 +71,28 @@ To run from source: `dotnet run --project src/SimpleSSLToolkit.App`.
 - `src/SimpleSSLToolkit.Core`: all certificate and key logic, and the help text (`Help/help.json`). No UI.
 - `src/SimpleSSLToolkit.App`: the Avalonia user interface.
 - `src/SimpleSSLToolkit.Windows`: Windows certificate store and key storage, behind the `ICertificateStore` interface in Core.
-- `tests/SimpleSSLToolkit.Tests`: tests, including key files made by ssh-keygen and OpenSSL under `Fixtures/` (throwaway test keys, password `s3cret!`).
+- `tests/SimpleSSLToolkit.Tests`: tests, including key files made by ssh-keygen and OpenSSL under `Fixtures/` (throwaway test keys, password `s3cret!`). A few tests install throwaway certificates in the current user's Windows store and remove them again; none touch the trusted root store.
+- `tools/make-icon.ps1`: draws `Assets/app.ico`.
 
 ### Rules the tests enforce
 
 - Every screen has a header and every input sits in a `Field` with an "i" button; every help ID used has an entry in `help.json`. Adding an option without help text fails the build.
-- All use of BouncyCastle goes through `Formats/BouncyCastleBridge.cs`, so the replaceable library has one small surface.
+- All use of BouncyCastle goes through `Formats/BouncyCastleBridge.cs`, so the replaceable library has one small surface. `SelfTests.cs` checks that surface against published test vectors; `SimpleSSLToolkit.exe --selftest <folder> <version>` runs it against a library in a folder and exits with 0 on success.
+- Tests never use the internet: downloads go through `IWebFetcher`.
 
 ### Making a release
 
-1. Set `<Version>` in `src/SimpleSSLToolkit.App/SimpleSSLToolkit.App.csproj` and update the status line above.
+1. Set `<Version>` in `src/SimpleSSLToolkit.App/SimpleSSLToolkit.App.csproj` and update the status line above. "Check for a newer toolkit" compares this version with the tag of the latest GitHub release, so tag releases as `v` plus the version.
 2. Run `.\build.ps1`. It refuses to publish if a test fails.
 3. Start `publish\portable\SimpleSSLToolkit.exe` once and try the changed screens.
 4. Commit, push, then create the release with the zips:
 
 ```powershell
-gh release create v0.1.0 (Get-ChildItem publish\release\*.zip) --title "Simple SSL Toolkit 0.1.0" --notes-file notes.md --prerelease
+gh release create v1.0.0 (Get-ChildItem publish\release\*.zip) --title "Simple SSL Toolkit 1.0.0" --notes-file notes.md
 ```
 
-Drop `--prerelease` once the planned features are complete.
+Add `--prerelease` for a preview; the in-app update check ignores pre-releases. While the repository is private the in-app check cannot see releases and says so, pointing to the downloads page instead.
 
 ## Plan
 
-[PLAN.md](PLAN.md) has the full design and what is left. Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). No licence has been chosen for the toolkit itself yet.
+[PLAN.md](PLAN.md) has the full design and the order it was built in. Possible next steps: a Linux build, code signing, and a licence. Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). No licence has been chosen for the toolkit itself yet.

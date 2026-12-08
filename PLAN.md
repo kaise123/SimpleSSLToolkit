@@ -15,7 +15,7 @@ A simple, self-contained Windows GUI for everyday certificate work. Linux suppor
 
 ## Staying safe without rebuilds
 
-1. **Replaceable BouncyCastle.** A copy is bundled in the exe. On start the app looks in `Data\lib` for a newer one and loads that instead. An "Update crypto library" button downloads the latest release from NuGet (fixed source), verifies the package signature, runs the app's built-in self-tests against it, and keeps it only if they pass. A "Revert to bundled" button undoes it. Updates are limited to the compatible version line.
+1. **Replaceable BouncyCastle.** A copy is bundled in the exe. On start the app looks in `Data\lib` for a newer one and loads that instead. An "Update the key format library" button downloads the latest release from NuGet (fixed source), verifies the publisher's digital signature on the library, runs the app's built-in self-tests against it, and keeps it only if they pass. A "Revert to bundled" button undoes it. Updates are limited to the compatible version line.
 2. **Editable defaults.** `Data\defaults.json` holds key types and sizes, hash algorithms, validity periods, minimum accepted strengths and the update URLs. Editable in a text editor and from the Settings screen. Invalid values fall back to the built-in ones with a visible warning.
 3. **Runtime-dependent build** (see Packaging).
 4. **"Check for updates"** button linking to the latest app release.
@@ -73,7 +73,7 @@ RSA 2048 (ECDSA P-256 optional), SHA-256, domain name copied into the SANs autom
 
 ## Build order
 
-Each milestone ends with a runnable exe. Milestones 1 to 4 were released as preview 0.1.0; 5 to 8 are done since; 9 is the release.
+Each milestone ended with a runnable exe. Milestones 1 to 4 were released as preview 0.1.0; all nine are complete in 1.0.0.
 
 1. **Skeleton (done):** solution, app shell and navigation, `HelpTip` control and help resource file, single-file publish.
 2. **Core engine (done):** key generation, CSR, self-signed, CA signing, `defaults.json`, tests.
@@ -83,7 +83,11 @@ Each milestone ends with a runnable exe. Milestones 1 to 4 were released as prev
 6. **Windows store (done):** browse and search the user and computer stores, install from My certificates (optionally with a non-exportable key), copy out into My certificates, remove, and a per-request choice to have Windows hold the private key so the finished certificate lands in the Personal store. All of it sits behind `ICertificateStore`, so other systems simply hide it.
 7. **Settings and updates (done):** the standard choices in `defaults.json` are editable in Settings and take effect at once; "Update the key format library" fetches the newest same-major BouncyCastle from NuGet (fixed address), requires the publisher's Authenticode signature, the identity and version checks, and the self-tests run in a second copy of the toolkit (`--selftest`), then installs it to `Data\lib`; "Go back to the built-in copy" removes it; "Check for a newer toolkit" asks GitHub for the latest release and links to the downloads page. The signature is also checked each time a replacement is loaded.
 8. **Help and polish (done):** the toolkit's own icon (drawn by `tools\make-icon.ps1`), joining a certificate and its key from two separate files in Convert with a key-match check, and removal of the placeholder screen. The Help screen, search and the help-coverage test cover every screen and option.
-9. **Release:** full release once 5 to 8 are complete. `build.ps1` already produces both downloads as zips; the steps are in the README.
+9. **Release (done):** version 1.0.0. `build.ps1` produces both downloads as zips; the steps are in the README.
+
+## Not done
+
+A Linux build (the Windows-only parts are already behind interfaces), code signing of the exe, other languages, ARM64, and choosing a licence.
 
 ## Assumptions
 
