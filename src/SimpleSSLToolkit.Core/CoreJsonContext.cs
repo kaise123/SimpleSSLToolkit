@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SimpleSSLToolkit.Core.Defaults;
 using SimpleSSLToolkit.Core.Help;
 using SimpleSSLToolkit.Core.Settings;
 
@@ -12,4 +13,5 @@ namespace SimpleSSLToolkit.Core;
     WriteIndented = true)]
 [JsonSerializable(typeof(Dictionary<string, HelpEntry>))]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(CryptoDefaults))]
 internal sealed partial class CoreJsonContext : JsonSerializerContext;
