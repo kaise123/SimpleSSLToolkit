@@ -2,7 +2,7 @@
 
 A simple app for everyday certificate and key work on Windows and Linux, with nothing to install. Every screen and option is explained inside the app, so you should not need to look anything up.
 
-**Status:** version 1.5.0. Everything in the [plan](PLAN.md) is built. Runs on Windows x64 and on Linux x64 and ARM64; the program is not code-signed.
+**Status:** version 1.5.1. Everything in the [plan](PLAN.md) is built. Runs on Windows x64 and on Linux x64 and ARM64; the program is not code-signed.
 
 ## Download
 
@@ -145,11 +145,11 @@ To run from source: `dotnet run --project src/SimpleSSLToolkit.App`.
 5. Push the tag. `.github/workflows/release.yml` then tests and builds all six downloads, checks that the tag matches the version, and publishes the release with them and a `SHA256SUMS.txt`:
 
 ```powershell
-git tag v1.5.0
+git tag v1.5.1
 ```
 
 ```powershell
-git push origin v1.5.0
+git push origin v1.5.1
 ```
 
 For a preview, mark the release as a pre-release on GitHub afterwards; the in-app update check ignores pre-releases. If GitHub cannot be reached the check says so and points to the downloads page instead.
