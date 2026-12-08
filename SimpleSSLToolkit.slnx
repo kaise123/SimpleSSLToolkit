@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SimpleSSLToolkit.App/SimpleSSLToolkit.App.csproj" />
+    <Project Path="src/SimpleSSLToolkit.Core/SimpleSSLToolkit.Core.csproj" />
+    <Project Path="src/SimpleSSLToolkit.Windows/SimpleSSLToolkit.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SimpleSSLToolkit.Tests/SimpleSSLToolkit.Tests.csproj" />
+  </Folder>
+</Solution>

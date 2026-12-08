@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.PlaceholderView"
+             x:DataType="vm:PlaceholderViewModel">
+    <StackPanel>
+        <c:ScreenHeader HelpId="{Binding HelpId}" />
+        <Border Padding="16" CornerRadius="8" HorizontalAlignment="Left"
+                Background="{DynamicResource SidebarBackgroundBrush}">
+            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+        </Border>
+    </StackPanel>
+</UserControl>

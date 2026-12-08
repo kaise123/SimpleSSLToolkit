@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.HelpView"
+             x:DataType="vm:HelpViewModel">
+    <StackPanel>
+        <c:ScreenHeader HelpId="screen.help" />
+
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="20">
+            <c:Field HelpId="help.search">
+                <TextBox Text="{Binding Search}" PlaceholderText="Type a word, for example CSR" MinWidth="360" />
+            </c:Field>
+
+            <TextBlock Text="Nothing matches that word. Try a shorter or different one."
+                       IsVisible="{Binding HasNoResults}" />
+
+            <ItemsControl ItemsSource="{Binding Results}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HelpTopic">
+                        <Border Padding="16" Margin="0,0,0,12" CornerRadius="8"
+                                Background="{DynamicResource SidebarBackgroundBrush}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding Entry.Title}" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Entry.Text}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Entry.When, StringFormat='When to change it: {0}'}"
+                                           IsVisible="{Binding Entry.When, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                           TextWrapping="Wrap" Opacity="0.85" />
+                                <TextBlock Text="{Binding Entry.Recommended, StringFormat='Recommended: {0}'}"
+                                           IsVisible="{Binding Entry.Recommended, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                           TextWrapping="Wrap" Opacity="0.85" />
+                                <TextBlock Text="{Binding Entry.Result, StringFormat='What you end up with: {0}'}"
+                                           IsVisible="{Binding Entry.Result, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                           TextWrapping="Wrap" Opacity="0.85" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

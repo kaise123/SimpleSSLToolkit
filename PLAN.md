@@ -1,0 +1,90 @@
+# SimpleSSLToolkit: implementation plan
+
+A simple, self-contained Windows GUI for everyday certificate work. Linux support is a later goal.
+
+## Decisions
+
+- **Stack:** C# on .NET 10 (LTS) with Avalonia (MVVM), so the same UI can run on Linux later.
+- **Packaging:** two downloads built from the same code.
+  - **Portable (primary):** one self-contained `.exe`, no install, no admin rights.
+  - **Runtime-dependent (optional):** a much smaller `.exe` that uses the installed .NET runtime and rolls forward to newer versions, so Microsoft Update keeps the .NET layer patched.
+- **No OpenSSL.** Cryptographic primitives come from Windows (CNG / crypt32) through .NET, and are patched by Windows Update. BouncyCastle covers the extra formats.
+- **Storage:** a `Data` folder beside the exe (fallback `%LOCALAPPDATA%\SimpleSSLToolkit` if not writable). Certificates, keys and pending requests are plain PEM files plus a JSON index. Unencrypted by design: the tool is for trusted machines.
+- **Per-request choice:** app library, or the Windows certificate store (Current User / Local Machine) on Windows.
+- **Platform split:** all Windows-only code sits behind one interface; a Linux build hides the store options.
+
+## Staying safe without rebuilds
+
+1. **Replaceable BouncyCastle.** A copy is bundled in the exe. On start the app looks in `Data\lib` for a newer one and loads that instead. An "Update crypto library" button downloads the latest release from NuGet (fixed source), verifies the package signature, runs the app's built-in self-tests against it, and keeps it only if they pass. A "Revert to bundled" button undoes it. Updates are limited to the compatible version line.
+2. **Editable defaults.** `Data\defaults.json` holds key types and sizes, hash algorithms, validity periods, minimum accepted strengths and the update URLs. Editable in a text editor and from the Settings screen. Invalid values fall back to the built-in ones with a visible warning.
+3. **Runtime-dependent build** (see Packaging).
+4. **"Check for updates"** button linking to the latest app release.
+
+## Screens
+
+Home is task-led ("What do you want to do?"), with a sidebar for the same items.
+
+| Screen | What it does | Shown by default | Behind "Advanced" |
+|---|---|---|---|
+| Request a certificate | Creates a CSR and its key | Domain name, extra names (SANs), organisation, country, where to store | Key type and size, hash, other subject fields, key usages |
+| Pending requests | Lists open CSRs; drop the issued certificate on one to complete it | Copy / save CSR, complete, delete | Attach intermediates manually |
+| My certificates | Library with expiry warnings | View, export, delete, import | Raw extension details |
+| Convert | Drop any file; the app identifies it and offers target formats | Target format, password if needed | Legacy encryption, key encoding |
+| Self-signed certificate | One-form creation | Name, extra names, validity | Key type, usages, extensions |
+| Certificate Authority | Create a CA, then sign certificates or CSRs with it | CA name, validity; then the short self-signed form | Path length, intermediates, serial numbers |
+| Windows store | Browse, import to and export from Windows stores | Store picker, search | Local Machine store (needs elevation) |
+| Settings | Defaults, storage location, theme, crypto library and app updates | | |
+| Help | Searchable index of every feature and term | | |
+
+## In-app documentation (a hard requirement)
+
+Nobody should need to leave the app to understand a field or a feature.
+
+- **Every setting and option** has an "i" button and a hover popup with: what it does, when to change it, and the recommended value. This includes everything in Advanced dialogs and Settings.
+- **Every screen** has a short header explaining what the feature is for, when you would use it, and what you get at the end.
+- **Plain-language labels** with the technical term in brackets, e.g. "Domain name (Common Name)".
+- **Format guide** on the Convert screen: what PEM, DER, PFX/P12, P7B, OpenSSH and PPK are, how they differ, and which products expect each.
+- **Help screen** collects all of the above into one searchable glossary; each "i" popup links to its entry.
+- **Results explain themselves:** after each task, a summary says what was created, where it is, and what to do next (e.g. "Send this CSR to your certificate provider").
+- **Errors are plain language** with the likely cause and the fix.
+
+How it is enforced:
+
+- All help text lives in one resource file keyed by control ID, not scattered through the UI code.
+- A shared `HelpTip` control renders the "i" button and hover popup consistently; it is keyboard and screen-reader reachable.
+- A unit test fails the build if any input control, setting or screen has no help entry.
+
+## Formats
+
+- **Certificates:** PEM, DER, PFX/P12, P7B.
+- **Keys:** PKCS#1 and PKCS#8 (encrypted or not), OpenSSH, PuTTY PPK v2 and v3.
+- **Legacy option:** older PFX encryption (3DES / SHA-1) for devices that reject modern files.
+
+## Defaults
+
+RSA 2048 (ECDSA P-256 optional), SHA-256, domain name copied into the SANs automatically, self-signed validity 1 year, CA validity 10 years. Completing a request checks the issued certificate matches the pending key and builds the chain.
+
+## Project layout
+
+- `src/SimpleSSLToolkit.Core`: all certificate logic, no UI.
+- `src/SimpleSSLToolkit.App`: Avalonia UI.
+- `src/SimpleSSLToolkit.Windows`: certificate store integration.
+- `tests/SimpleSSLToolkit.Tests`: round-trip tests for every format and flow, plus the help-coverage test.
+
+## Build order
+
+Each milestone ends with a runnable exe.
+
+1. **Skeleton:** solution, app shell and navigation, `HelpTip` control and help resource file, single-file publish.
+2. **Core engine:** key generation, CSR, self-signed, CA signing, `defaults.json`, tests.
+3. **Library and pending requests:** storage, the CSR form, completing a request.
+4. **Convert and inspect:** format detection, all conversions, format guide.
+5. **Self-signed and CA screens.**
+6. **Windows store:** browse, import/export, store-backed pending requests.
+7. **Settings and updates:** defaults editor, replaceable BouncyCastle with self-tests, update check.
+8. **Help and polish:** Help screen and search, help-coverage test at 100%, advanced dialogs, icon.
+9. **Release:** portable and runtime-dependent builds.
+
+## Assumptions
+
+Light and dark theme following Windows, English only, x64 only for the first release, no licence chosen yet.

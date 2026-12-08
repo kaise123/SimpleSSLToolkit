@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+        x:Class="SimpleSSLToolkit.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Width="1120" Height="740" MinWidth="820" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Title="Simple SSL Toolkit">
+
+    <Grid ColumnDefinitions="250,*">
+        <Border Grid.Column="0" Background="{DynamicResource SidebarBackgroundBrush}" Padding="8">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Simple SSL Toolkit"
+                           FontSize="18" FontWeight="SemiBold" Margin="12,14,12,18" />
+                <ListBox ItemsSource="{Binding Pages}"
+                         SelectedItem="{Binding CurrentPage}"
+                         Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PageViewModel">
+                            <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Summary}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer Grid.Column="1">
+            <ContentControl Content="{Binding CurrentPage}" Margin="36,28" />
+        </ScrollViewer>
+    </Grid>
+</Window>

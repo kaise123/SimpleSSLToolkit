@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+    <StackPanel>
+        <c:ScreenHeader HelpId="screen.settings" />
+
+        <StackPanel Spacing="24" MaxWidth="560" HorizontalAlignment="Left">
+            <c:Field HelpId="setting.theme">
+                <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" MinWidth="240">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ThemeOption">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </c:Field>
+
+            <c:Field HelpId="setting.dataFolder">
+                <TextBox Text="{Binding DataFolder, Mode=OneWay}" IsReadOnly="True" MinWidth="480" />
+                <Button Content="Open folder" Command="{Binding OpenDataFolderCommand}" />
+            </c:Field>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

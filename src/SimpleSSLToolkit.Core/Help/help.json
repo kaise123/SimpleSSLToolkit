@@ -1,0 +1,80 @@
+{
+  "screen.home": {
+    "title": "Home",
+    "summary": "Pick a task to get started.",
+    "text": "What do you want to do? Everything the toolkit can do is listed here as a task. Pick the one that matches what you need; each screen explains itself and every field has an \"i\" button with more detail.",
+    "result": null
+  },
+  "screen.request": {
+    "title": "Request a certificate",
+    "summary": "Create the request file (CSR) that a certificate provider needs to issue your certificate.",
+    "text": "Use this when you are buying or renewing a certificate from a public provider such as DigiCert, Sectigo or Let's Encrypt. You fill in the website name and your organisation's details, and the toolkit creates a private key (kept here) and a Certificate Signing Request, or CSR (sent to the provider).",
+    "result": "A CSR you can copy or save and hand to your provider, and a pending request that waits here until the provider sends the certificate back."
+  },
+  "screen.pending": {
+    "title": "Pending requests",
+    "summary": "Finish a request by adding the certificate your provider sent back.",
+    "text": "Every request you create waits here until it is completed. When your provider issues the certificate, drop the file onto the matching request. The toolkit checks it belongs to that request and joins it to the private key it has been keeping.",
+    "result": "A complete certificate with its private key, ready to export in whatever format your server needs."
+  },
+  "screen.library": {
+    "title": "My certificates",
+    "summary": "See, import and export the certificates and keys kept in the toolkit.",
+    "text": "This is the toolkit's own collection of certificates and private keys. You can inspect any of them, see when they expire, export them in another format, or import ones made elsewhere.",
+    "result": "A single place to find every certificate you have made or imported, with warnings before they expire."
+  },
+  "screen.convert": {
+    "title": "Convert",
+    "summary": "Change a certificate or key file from one format to another.",
+    "text": "Different servers and devices expect certificates in different file formats. Drop any certificate or key file here; the toolkit works out what it is and offers the formats it can be converted to, with a short guide to which products use which format.",
+    "result": "A new file in the format you chose. The original file is left untouched."
+  },
+  "screen.selfsigned": {
+    "title": "Self-signed certificate",
+    "summary": "Make a certificate instantly, without a provider, for testing or internal use.",
+    "text": "A self-signed certificate is signed by itself instead of by a trusted provider. It encrypts traffic just the same, but browsers and other software will show a warning unless you explicitly trust it. Good for test servers, lab equipment and internal tools.",
+    "result": "A certificate and private key, usable straight away."
+  },
+  "screen.ca": {
+    "title": "Certificate Authority",
+    "summary": "Create your own authority and use it to issue certificates for internal systems.",
+    "text": "A Certificate Authority (CA) is a certificate whose job is to sign other certificates. If you install your CA on your own computers once, every certificate you issue from it is then trusted by them automatically. Useful when you have several internal servers.",
+    "result": "A CA certificate to install on your machines, and any number of certificates signed by it."
+  },
+  "screen.winstore": {
+    "title": "Windows certificate store",
+    "summary": "Browse the certificates Windows holds, and move certificates in or out.",
+    "text": "Windows keeps certificates in a built-in store that IIS, Remote Desktop, Exchange and many other products read from. Here you can look through it, copy a certificate from the toolkit into it, or export one from it.",
+    "result": "Certificates placed where Windows software can use them, or copied out for use elsewhere."
+  },
+  "screen.settings": {
+    "title": "Settings",
+    "summary": "Change how the toolkit looks and where it keeps its files.",
+    "text": "Settings that apply to the whole toolkit. Each one has an \"i\" button explaining what it does and what to choose.",
+    "result": "Changes are saved straight away."
+  },
+  "screen.help": {
+    "title": "Help",
+    "summary": "Search every feature, setting and term used in the toolkit.",
+    "text": "Everything explained by an \"i\" button anywhere in the toolkit is collected here. Type a word to find the matching entries.",
+    "result": "A plain-language explanation of any term or option."
+  },
+  "setting.theme": {
+    "title": "Appearance",
+    "text": "Chooses light or dark colours for the toolkit's window. \"Follow Windows\" matches whatever your system is set to and changes with it.",
+    "when": "Change this only if you want the toolkit to look different from the rest of Windows.",
+    "recommended": "Follow Windows"
+  },
+  "setting.dataFolder": {
+    "title": "Data folder",
+    "text": "The folder where the toolkit keeps its certificates, private keys, pending requests and settings. It normally sits next to the program so you can copy the whole toolkit to another machine. If that location cannot be written to, a folder in your Windows user profile is used instead. Private keys in this folder are not encrypted, so treat it like a folder of passwords.",
+    "when": "You cannot change this here. To move it, move the program itself.",
+    "recommended": "Keep the toolkit on a machine and drive you trust."
+  },
+  "help.search": {
+    "title": "Search help",
+    "text": "Type any word, such as \"CSR\" or \"export\", to show only the help entries that mention it. Clear the box to see everything.",
+    "when": "Use it whenever you meet a term you do not recognise.",
+    "recommended": "Leave empty to browse all entries."
+  }
+}

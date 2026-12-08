@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.HomeView"
+             x:DataType="vm:HomeViewModel">
+    <StackPanel>
+        <c:ScreenHeader HelpId="screen.home" />
+
+        <ItemsControl ItemsSource="{Binding Tasks}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PageViewModel">
+                    <Button Width="300" Height="128" Margin="0,0,16,16" Padding="18"
+                            HorizontalContentAlignment="Left" VerticalContentAlignment="Top"
+                            Command="{Binding $parent[ItemsControl].((vm:HomeViewModel)DataContext).OpenCommand}"
+                            CommandParameter="{Binding}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Opacity="0.8" />
+                        </StackPanel>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>
