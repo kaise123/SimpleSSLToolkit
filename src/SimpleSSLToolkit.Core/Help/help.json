@@ -305,6 +305,48 @@
     "when": "Nothing here can be edited. A certificate's contents are fixed when it is issued.",
     "recommended": "Check the expiry date and renew before it passes."
   },
+  "certificate.name": {
+    "title": "Name (Common Name)",
+    "text": "The main name the certificate was issued to, known as the Common Name or CN. For a website it is usually the main address, such as www.example.com. For an authority it is the authority's own name. Modern browsers do not check this name at all: they only look at the list of names the certificate covers, shown just below.",
+    "when": "Use it to tell certificates apart. To check whether a certificate will work for an address, look at the names it covers instead.",
+    "recommended": "It should also appear in the list of names covered."
+  },
+  "certificate.names": {
+    "title": "Covers (Subject Alternative Names)",
+    "text": "Every address the certificate is valid for, known as Subject Alternative Names or SANs. A visitor's browser accepts the certificate only if the address they typed is in this list. A name starting with *. is a wildcard: *.example.com covers www.example.com and mail.example.com, but not example.com itself and not a.b.example.com. IP addresses can be listed too.",
+    "when": "Check this list whenever a browser reports a name mismatch, and before installing a certificate on a server that answers to several addresses.",
+    "recommended": "Every address people will use to reach the server must be here. If one is missing, a new certificate is needed: names cannot be added to an existing one."
+  },
+  "certificate.expiry": {
+    "title": "Expires",
+    "text": "The last day the certificate is valid. After it, browsers and other software reject the certificate and show a warning, and nothing can extend it: a new certificate must be requested and installed. The toolkit shows the time left and highlights certificates within 30 days of expiring.",
+    "when": "Renew a few weeks before this date, to leave time for the provider and for installing the new certificate.",
+    "recommended": "Start renewing when the warning colour appears."
+  },
+  "convert.findings": {
+    "title": "Check before you save",
+    "text": "The toolkit looks at the certificate and everything that came with it and points out what would stop it working on a server. The most common problem is a missing intermediate certificate: the server then cannot show how its certificate leads back to a trusted root, and some visitors get a trust error even though it works on your own machine. It also says when a root certificate is included, which servers should not send; when certificates unrelated to this one are in the file; when a certificate has expired; and when the private key belongs to a different certificate.",
+    "when": "Read these before saving. Notes in the warning colour mean the result is unlikely to work as it is.",
+    "recommended": "Fix a missing intermediate by opening a file from your provider that contains it (often called the CA bundle, chain or full chain)."
+  },
+  "convert.quickExport": {
+    "title": "Quick export",
+    "text": "Different servers want the same certificate arranged in different files. Instead of working out which, choose the server. Windows and IIS get one password-protected PFX. Apache gets the certificate, the key and the intermediates as three files. Nginx gets the certificate followed by its intermediates in one file, and the key in another. HAProxy gets everything in one file. The files are named after the certificate and written to the folder you choose; existing files are never overwritten. Afterwards the screen lists each file and the configuration lines that use them. The root certificate is left out of server files, because servers should not send it; a PFX includes your own authority's root so Windows can install it too.",
+    "when": "Use it when installing a certificate on one of these servers. For anything else, or for one particular file, choose a single format below.",
+    "recommended": "Many other products accept the same files as one of these: most Linux software takes the Nginx or Apache set, and most appliances take the PFX."
+  },
+  "convert.quickPassword": {
+    "title": "Password for the PFX (Windows / IIS only)",
+    "text": "A PFX file always has a password, which protects the private key inside it. You choose it here and type it again when importing the file in Windows. It is not used by the Apache, Nginx and HAProxy exports: those servers need a key without a password so they can start unattended.",
+    "when": "Fill it in before pressing the Windows / IIS button.",
+    "recommended": "A password you can pass on safely to whoever imports the file."
+  },
+  "convert.includeRoot": {
+    "title": "Include the root certificate",
+    "text": "The root is the certificate at the very top of the chain, which devices must already trust for any of it to work. A server should not send it: a device that trusts the root already has it, and one that does not will not be persuaded by being sent it. Including it only makes files and connections larger, and some testing tools report it as a mistake. The toolkit leaves out a root this computer already trusts, and keeps your own authority's root by default so it travels with the file.",
+    "when": "Turn it on if a product's instructions ask for the full chain including the root. Turn it off for a file a web server will send to visitors.",
+    "recommended": "Off for public certificates."
+  },
   "convert.secondFile": {
     "title": "Certificate and key in two files",
     "text": "Certificate providers and Linux servers usually keep a certificate and its private key in two separate files, often named .crt and .key. Windows, IIS and many appliances want both in one file instead, usually a PFX. Open either file first, then add the other here. The toolkit checks that the key really belongs to the certificate before joining them, and tells you if it does not. If the key file has a password you are asked for it. Neither original file is changed.",

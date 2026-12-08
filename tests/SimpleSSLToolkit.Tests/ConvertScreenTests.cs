@@ -79,11 +79,16 @@ public sealed class ConvertScreenTests : IDisposable
         Assert.Equal("bundle.pem", screen.SourceName);
         Assert.Equal("PEM file with a certificate and its private key", screen.FormatName);
         Assert.False(screen.HasError);
-        Assert.Equal(4, screen.ContentLines.Count);
-        Assert.StartsWith("Certificate: www.example.com, issued by Test Root CA, valid until ", screen.ContentLines[0]);
-        Assert.Equal("Covers: www.example.com, example.com", screen.ContentLines[1]);
-        Assert.Equal("1 other certificate: Test Root CA", screen.ContentLines[2]);
-        Assert.Equal("Private key: ECDSA P-256", screen.ContentLines[3]);
+        Assert.Equal(3, screen.ContentLines.Count);
+        // The three things people look for are shown large, apart from the rest.
+        Assert.Equal("www.example.com", screen.Headline!.Name);
+        Assert.Equal(["www.example.com", "example.com"], screen.Headline.Names);
+        Assert.Equal("2 names", screen.Headline.NamesCount);
+        Assert.True(screen.Headline.IsFine);
+        Assert.EndsWith(" days left", screen.Headline.ExpiryNote);
+        Assert.Equal("Certificate, issued by Test Root CA", screen.ContentLines[0]);
+        Assert.Equal("1 other certificate: Test Root CA", screen.ContentLines[1]);
+        Assert.Equal("Private key: ECDSA P-256", screen.ContentLines[2]);
 
         Assert.True(screen.HasTargets);
         Assert.Equal(7, screen.Targets.Count);
@@ -323,7 +328,8 @@ public sealed class ConvertScreenTests : IDisposable
         Assert.Equal(FileInspector.CombinedName, screen.FormatName);
         Assert.Equal(certificateFirst ? "site.crt + site.key" : "site.key + site.crt", screen.SourceName);
         Assert.StartsWith("The private key belongs to the certificate.", screen.StatusMessage);
-        Assert.StartsWith("Certificate: www.example.com, issued by Test Root CA", screen.ContentLines[0]);
+        Assert.Equal("www.example.com", screen.Headline?.Name);
+        Assert.Equal("Certificate, issued by Test Root CA", screen.ContentLines[0]);
         Assert.Contains("1 other certificate: Test Root CA", screen.ContentLines);
         Assert.Contains("Private key: ECDSA P-256", screen.ContentLines);
         Assert.False(screen.CanAddSecondFile);

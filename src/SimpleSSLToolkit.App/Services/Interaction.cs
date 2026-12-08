@@ -33,6 +33,9 @@ public interface IInteraction
     /// <returns>Null when the user cancelled.</returns>
     Task<PickedFile?> PickFileAsync(string title);
 
+    /// <returns>The folder's path, or null when the user cancelled.</returns>
+    Task<string?> PickFolderAsync(string title);
+
     Task ShowAdvancedOptionsAsync(CertificateFormViewModel form);
 
     void OpenFolder(string path);
@@ -80,6 +83,12 @@ public sealed class WindowInteraction(Window window) : IInteraction
             AllowMultiple = false,
         });
         return files.Count == 0 ? null : await ReadAsync(files[0]);
+    }
+
+    public async Task<string?> PickFolderAsync(string title)
+    {
+        var folders = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return folders.Count == 0 ? null : folders[0].TryGetLocalPath();
     }
 
     /// <summary>Reads a picked or dropped file, refusing anything implausibly large.</summary>

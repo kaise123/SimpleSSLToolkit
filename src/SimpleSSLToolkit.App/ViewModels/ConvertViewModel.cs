@@ -47,9 +47,47 @@ public sealed class TargetOption(ExportFormat format)
 /// Opens any certificate or key file, says what it is, and saves it in
 /// another format. Also the way into and out of My certificates.
 /// </summary>
-public partial class ConvertViewModel(ToolkitServices services, IInteraction interaction, Action<string> navigate)
+public partial class ConvertViewModel(
+    ToolkitServices services, IInteraction interaction, Action<string> navigate, ITrustedRoots? trustedRoots = null, TimeProvider? clock = null)
     : PageViewModel("screen.convert")
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private ChainReport _chain = ChainReport.Empty;
+
+    /// <summary>Things about the certificate and its chain the user should know before saving.</summary>
+    public ObservableCollection<ChainFinding> Findings { get; } = [];
+
+    /// <summary>The files the last quick export wrote, each with what it holds.</summary>
+    public ObservableCollection<string> QuickFiles { get; } = [];
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHeadline))]
+    public partial CertificateHeadline? Headline { get; set; }
+
+    public bool HasHeadline => Headline is not null;
+
+    [ObservableProperty]
+    public partial bool HasFindings { get; set; }
+
+    /// <summary>Quick exports need a certificate together with its own key.</summary>
+    [ObservableProperty]
+    public partial bool CanQuickExport { get; set; }
+
+    [ObservableProperty]
+    public partial string QuickPassword { get; set; } = "";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasQuickSetup))]
+    public partial string? QuickSetup { get; set; }
+
+    public bool HasQuickSetup => QuickSetup is not null;
+
+    /// <summary>Whether what is saved carries the root certificate. Starts off for a root devices already have.</summary>
+    [ObservableProperty]
+    public partial bool IncludeRoot { get; set; }
+
+    public bool ShowIncludeRoot => ShowIncludeChain && IncludeChain && _chain.HasRoot;
+
+    partial void OnIncludeChainChanged(bool value) => OnPropertyChanged(nameof(ShowIncludeRoot));
+
     private byte[]? _sourceBytes;
     private FileContents? _contents;
     private bool _fromLibrary;
@@ -90,7 +128,7 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
     public partial bool CanAddToLibrary { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowIncludeChain)), NotifyPropertyChangedFor(nameof(ShowExportPassword)), NotifyPropertyChangedFor(nameof(ShowLegacy))]
+    [NotifyPropertyChangedFor(nameof(ShowIncludeChain)), NotifyPropertyChangedFor(nameof(ShowIncludeRoot)), NotifyPropertyChangedFor(nameof(ShowExportPassword)), NotifyPropertyChangedFor(nameof(ShowLegacy))]
     [NotifyPropertyChangedFor(nameof(HasSelectedTarget)), NotifyPropertyChangedFor(nameof(PasswordNote))]
     public partial TargetOption? SelectedTarget { get; set; }
 
@@ -165,6 +203,18 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
         ErrorMessage = contents.WrongPassword
             ? "That password did not open the file. Check it and try again."
             : contents.Problem;
+
+        Headline = contents.Certificate is { } main ? CertificateHeadline.From(main, _clock.GetUtcNow()) : null;
+        _chain = ChainCheck.Analyse(contents, trustedRoots, _clock);
+        Findings.Clear();
+        // A key that does not match is already said beside the key itself.
+        foreach (var finding in _chain.Findings)
+            Findings.Add(finding);
+        HasFindings = Findings.Count > 0;
+        IncludeRoot = _chain.HasRoot && !_chain.RootIsTrusted;
+        CanQuickExport = Exporter.CanUsePresets(contents);
+        QuickSetup = null;
+        QuickFiles.Clear();
 
         ContentLines.Clear();
         foreach (var line in Describe(contents))
@@ -246,13 +296,10 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
     {
         if (contents.Certificate is { } certificate)
         {
+            // The name, the names it covers and the expiry date are shown large above these lines.
             var issuer = CertificateInfo.IsSelfSigned(certificate) ? "self-signed" : "issued by " + CertificateInfo.DisplayName(certificate.IssuerName);
             var kind = CertificateInfo.IsAuthority(certificate) ? "Certificate Authority" : "Certificate";
-            yield return $"{kind}: {CertificateInfo.DisplayName(certificate.SubjectName)}, {issuer}, valid until {certificate.NotAfter:d MMMM yyyy}";
-
-            var names = CertificateInfo.Names(certificate.Extensions);
-            if (names.Count > 0)
-                yield return "Covers: " + string.Join(", ", names);
+            yield return $"{kind}, {issuer}";
         }
 
         if (contents.Others.Count > 0)
@@ -320,6 +367,15 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
         _contents?.Dispose();
         _contents = null;
         _sourceBytes = null;
+        _chain = ChainReport.Empty;
+        Headline = null;
+        Findings.Clear();
+        HasFindings = false;
+        CanQuickExport = false;
+        QuickPassword = "";
+        QuickSetup = null;
+        QuickFiles.Clear();
+        IncludeRoot = false;
         _secondBytes = null;
         _secondName = null;
         CanAddSecondFile = false;
@@ -357,6 +413,7 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
             {
                 Password = ExportPassword,
                 IncludeChain = IncludeChain,
+                IncludeRoot = IncludeRoot,
                 LegacyEncryption = LegacyEncryption,
             };
             var file = await Task.Run(() => Exporter.Export(contents, options));
@@ -371,6 +428,59 @@ public partial class ConvertViewModel(ToolkitServices services, IInteraction int
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
         {
             ErrorMessage = $"The file could not be saved: {e.Message}";
+        }
+    }
+
+    // ---- Quick exports: the set of files one kind of server wants ----------
+
+    /// <param name="presetName">An <see cref="ExportPreset"/> name, from the button pressed.</param>
+    [RelayCommand]
+    private async Task QuickExportAsync(string presetName)
+    {
+        if (_contents is not { Certificate: { } certificate } contents || !Enum.TryParse<ExportPreset>(presetName, out var preset))
+            return;
+
+        ErrorMessage = null;
+        StatusMessage = null;
+        JustAddedToLibrary = false;
+        QuickSetup = null;
+        QuickFiles.Clear();
+        var title = Exporter.PresetTitle(preset);
+        try
+        {
+            var export = await Task.Run(() => Exporter.ExportFor(contents, preset, QuickPassword, trustedRoots));
+            var baseName = Path.GetFileNameWithoutExtension(FileNames.For(CertificateInfo.DisplayName(certificate.SubjectName), "x"));
+
+            if (await interaction.PickFolderAsync($"Choose a folder for the {title} files") is not { } folder)
+                return;
+
+            // Never write over something that is already there: it could be the key of a live server.
+            var existing = export.Files.Select(f => baseName + f.Suffix).Where(n => File.Exists(Path.Combine(folder, n))).ToList();
+            if (existing.Count > 0)
+            {
+                ErrorMessage = $"Nothing was saved: {string.Join(" and ", existing)} already {(existing.Count == 1 ? "exists" : "exist")} in that folder. Choose an empty folder, or move the old files first.";
+                return;
+            }
+
+            foreach (var file in export.Files)
+            {
+                await File.WriteAllBytesAsync(Path.Combine(folder, baseName + file.Suffix), file.Content);
+                QuickFiles.Add($"{baseName}{file.Suffix}: {file.Holds}");
+            }
+
+            QuickSetup = string.Format(System.Globalization.CultureInfo.InvariantCulture, export.Setup, Path.Combine(folder, baseName));
+            StatusMessage = (export.Files.Count == 1 ? $"Saved 1 file for {title} in {folder}." : $"Saved {export.Files.Count} files for {title} in {folder}.")
+                            + (export.KeyUnprotected
+                                ? " The private key is saved without a password, which is what this server needs to start on its own. Keep the file where only the server can read it."
+                                : "");
+        }
+        catch (CertificateInputException e)
+        {
+            ErrorMessage = e.Message;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            ErrorMessage = $"The files could not be saved: {e.Message}";
         }
     }
 

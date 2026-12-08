@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             x:Class="SimpleSSLToolkit.App.Views.Parts.CertificateHeadlineView"
+             x:DataType="vm:CertificateHeadline">
+    <Border Padding="18,16" CornerRadius="8" Background="{DynamicResource SidebarBackgroundBrush}">
+        <StackPanel Spacing="16">
+            <StackPanel Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="NAME (COMMON NAME)" FontSize="11" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+                    <c:HelpTip HelpId="certificate.name" />
+                </StackPanel>
+                <SelectableTextBlock Text="{Binding Name}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="COVERS (SUBJECT ALTERNATIVE NAMES)" FontSize="11" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+                    <c:HelpTip HelpId="certificate.names" />
+                    <TextBlock Text="{Binding NamesCount}" FontSize="11" Opacity="0.7" VerticalAlignment="Center" IsVisible="{Binding HasNames}" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Names}" IsVisible="{Binding HasNames}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Border Margin="0,0,8,8" Padding="10,5" CornerRadius="5"
+                                    BorderThickness="1" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                                <SelectableTextBlock Text="{Binding}" FontSize="15" FontWeight="SemiBold" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock IsVisible="{Binding HasNoNames}" TextWrapping="Wrap" FontWeight="SemiBold"
+                           Foreground="{DynamicResource WarningTextBrush}"
+                           Text="None listed. Browsers ignore the common name, so a website certificate without these will be rejected." />
+            </StackPanel>
+
+            <StackPanel Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="EXPIRES" FontSize="11" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+                    <c:HelpTip HelpId="certificate.expiry" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock Text="{Binding ExpiryDate}" FontSize="18" FontWeight="Bold" />
+                    <TextBlock Text="{Binding ExpiryNote}" FontSize="15" VerticalAlignment="Center" Opacity="0.8" IsVisible="{Binding IsFine}" />
+                    <TextBlock Text="{Binding ExpiryNote}" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" IsVisible="{Binding IsWarning}"
+                               Foreground="{DynamicResource WarningTextBrush}" />
+                    <TextBlock Text="{Binding ExpiryNote}" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" IsVisible="{Binding IsExpired}"
+                               Foreground="{DynamicResource ErrorTextBrush}" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -38,6 +38,7 @@ public sealed class LibraryItemViewModel
                     ? (ExpiryState.ExpiresSoon, daysLeft <= 0 ? $"Expires today ({until})" : daysLeft == 1 ? $"Expires tomorrow ({until})" : $"Expires in {daysLeft} days ({until})")
                     : (ExpiryState.Valid, $"Valid until {until}");
 
+        Headline = new CertificateHeadline(certificate.Name, certificate.Names, certificate.NotBefore, certificate.NotAfter, now);
         Kind = certificate.IsAuthority ? "Certificate Authority" : "Certificate";
         IssuerText = certificate.IsSelfSigned ? "Self-signed" : $"Issued by {certificate.Issuer}";
         KeyText = certificate.HasPrivateKey
@@ -48,7 +49,6 @@ public sealed class LibraryItemViewModel
         [
             new("Type", Kind),
             new("Issued by", certificate.IsSelfSigned ? "Itself (self-signed)" : certificate.Issuer),
-            new("Covers", certificate.Names.Count == 0 ? "No domain names listed" : string.Join(", ", certificate.Names)),
             new("Valid from", certificate.NotBefore.ToLocalTime().ToString("d MMMM yyyy HH:mm")),
             new("Valid until", certificate.NotAfter.ToLocalTime().ToString("d MMMM yyyy HH:mm")),
             new("Key", certificate.KeyDescription),
@@ -62,6 +62,7 @@ public sealed class LibraryItemViewModel
     }
 
     public StoredCertificate Certificate { get; }
+    public CertificateHeadline Headline { get; }
     public string Name => Certificate.Name;
     public string Kind { get; }
     public string IssuerText { get; }

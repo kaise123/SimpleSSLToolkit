@@ -304,7 +304,7 @@ public sealed class ScreenTests : IDisposable
 
         string Detail(string label) => item.Details.Single(d => d.Label == label).Value;
         Assert.Equal("Certificate", Detail("Type"));
-        Assert.Equal("www.example.com, example.com", Detail("Covers"));
+        Assert.Equal(["www.example.com", "example.com"], library.Selected!.Headline.Names);
         Assert.Equal("Yes, held here", Detail("Private key"));
         Assert.Equal("ECDSA P-256", Detail("Key"));
         Assert.Equal(40, Detail("Thumbprint (SHA-1, as Windows shows it)").Length);

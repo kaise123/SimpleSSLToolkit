@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
              xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             xmlns:parts="using:SimpleSSLToolkit.App.Views.Parts"
              x:Class="SimpleSSLToolkit.App.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
     <StackPanel>
@@ -38,10 +39,10 @@
 
             <StackPanel Grid.Column="1" Margin="28,0,0,0" Spacing="14" IsVisible="{Binding HasSelection}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="{Binding Selected.Name}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="Selected certificate" FontSize="14" FontWeight="SemiBold" Opacity="0.75" VerticalAlignment="Center" />
                     <c:HelpTip HelpId="library.details" />
                 </StackPanel>
-                <TextBlock Text="{Binding Selected.ExpiryText}" TextWrapping="Wrap" />
+                <parts:CertificateHeadlineView DataContext="{Binding Selected.Headline}" />
                 <TextBlock Text="{Binding Selected.KeyText}" TextWrapping="Wrap" Opacity="0.85" />
 
                 <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsConfirmingDelete}">

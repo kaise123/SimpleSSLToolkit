@@ -30,6 +30,7 @@ public sealed class StoreEntryViewModel
             : now >= entry.NotAfter
                 ? $"Expired on {until}"
                 : daysLeft <= LibraryItemViewModel.SoonDays ? $"Expires in {Math.Max(daysLeft, 0)} days ({until})" : $"Valid until {until}";
+        Headline = new CertificateHeadline(entry.Name, entry.Names, entry.NotBefore, entry.NotAfter, now);
         IssuerText = entry.IsSelfSigned ? "Self-signed" : $"Issued by {entry.Issuer}";
         KeyText = entry.HasPrivateKey
             ? "Windows holds the private key for this certificate."
@@ -39,7 +40,7 @@ public sealed class StoreEntryViewModel
         [
             new("Type", entry.IsAuthority ? "Certificate Authority" : "Certificate"),
             new("Issued by", entry.IsSelfSigned ? "Itself (self-signed)" : entry.Issuer),
-            new("Covers", entry.Names.Count == 0 ? "No domain names listed" : string.Join(", ", entry.Names)),
+
             new("Valid from", entry.NotBefore.ToLocalTime().ToString("d MMMM yyyy HH:mm")),
             new("Valid until", entry.NotAfter.ToLocalTime().ToString("d MMMM yyyy HH:mm")),
             new("Key", entry.KeyDescription),
@@ -49,6 +50,7 @@ public sealed class StoreEntryViewModel
     }
 
     public StoreEntry Entry { get; }
+    public CertificateHeadline Headline { get; }
     public string Name => Entry.Name;
     public string IssuerText { get; }
     public string ExpiryText { get; }

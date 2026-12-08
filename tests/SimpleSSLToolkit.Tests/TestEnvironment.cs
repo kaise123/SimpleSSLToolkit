@@ -36,6 +36,10 @@ public sealed class FakeInteraction : IInteraction
 
     public Task<PickedFile?> PickFileAsync(string title) => Task.FromResult(FileToPick);
 
+    public string? FolderToPick { get; set; }
+
+    public Task<string?> PickFolderAsync(string title) => Task.FromResult(FolderToPick);
+
     public Task ShowAdvancedOptionsAsync(CertificateFormViewModel form)
     {
         AdvancedShown++;

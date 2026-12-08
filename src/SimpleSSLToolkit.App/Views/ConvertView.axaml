@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
              xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             xmlns:parts="using:SimpleSSLToolkit.App.Views.Parts"
+             xmlns:formats="using:SimpleSSLToolkit.Core.Formats"
              x:Class="SimpleSSLToolkit.App.Views.ConvertView"
              x:DataType="vm:ConvertViewModel">
     <StackPanel MaxWidth="760" HorizontalAlignment="Left">
@@ -28,10 +30,33 @@
         <StackPanel IsVisible="{Binding HasSource}" Spacing="6" Margin="0,0,0,20">
             <TextBlock Text="{Binding SourceName}" Opacity="0.75" TextWrapping="Wrap" />
             <TextBlock Text="{Binding FormatName}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <parts:CertificateHeadlineView DataContext="{Binding Headline}" IsVisible="{Binding $parent[UserControl].((vm:ConvertViewModel)DataContext).HasHeadline}" Margin="0,8" />
             <ItemsControl ItemsSource="{Binding ContentLines}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
                         <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <!-- Anything missing, or there that should not be -->
+        <StackPanel IsVisible="{Binding HasFindings}" Spacing="8" Margin="0,0,0,20">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Check before you save" />
+                <c:HelpTip HelpId="convert.findings" />
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding Findings}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="formats:ChainFinding">
+                        <Border Padding="14,10" CornerRadius="6" Margin="0,0,0,8" BorderThickness="1"
+                                BorderBrush="{DynamicResource WarningTextBrush}">
+                            <Panel>
+                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding !Serious}" />
+                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Serious}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource WarningTextBrush}" />
+                            </Panel>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -58,10 +83,58 @@
         <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,0,0,20"
                    Foreground="{DynamicResource ErrorTextBrush}" IsVisible="{Binding HasError}" />
 
-        <!-- 2. Choose what to turn it into -->
+        <!-- 2a. The quick way: everything one kind of server wants -->
+        <Border IsVisible="{Binding CanQuickExport}" Padding="20" CornerRadius="8" Margin="0,0,0,24"
+                Background="{DynamicResource SidebarBackgroundBrush}">
+            <StackPanel Spacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="2. Quick export: save what your server needs" />
+                    <c:HelpTip HelpId="convert.quickExport" />
+                </StackPanel>
+                <TextBlock TextWrapping="Wrap" Text="Pick the server and choose a folder. The right files are written with the right contents, and you are shown the lines to put in the server's configuration." />
+
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="14">
+                    <Button Grid.Row="0" Classes="accent" Content="Best for Windows / IIS" MinWidth="190"
+                            Command="{Binding QuickExportCommand}" CommandParameter="Windows" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Opacity="0.85"
+                               Text="One .pfx file holding the certificate, its intermediates and the key. Needs the password below." />
+                    <Button Grid.Row="1" Content="Best for Apache" MinWidth="190"
+                            Command="{Binding QuickExportCommand}" CommandParameter="Apache" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Opacity="0.85"
+                               Text="Three files: certificate (.crt), key (.key) and intermediates (.chain.crt)." />
+                    <Button Grid.Row="2" Content="Best for Nginx" MinWidth="190"
+                            Command="{Binding QuickExportCommand}" CommandParameter="Nginx" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Opacity="0.85"
+                               Text="Two files: certificate with its intermediates (.fullchain.pem) and key (.key)." />
+                    <Button Grid.Row="3" Content="Best for HAProxy" MinWidth="190"
+                            Command="{Binding QuickExportCommand}" CommandParameter="HaProxy" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" Opacity="0.85"
+                               Text="One .pem file: certificate, intermediates and key together." />
+                </Grid>
+
+                <c:Field HelpId="convert.quickPassword">
+                    <TextBox Text="{Binding QuickPassword}" PasswordChar="•" Width="320" HorizontalAlignment="Left" />
+                </c:Field>
+
+                <StackPanel IsVisible="{Binding HasQuickSetup}" Spacing="8">
+                    <ItemsControl ItemsSource="{Binding QuickFiles}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="How to use them" FontWeight="SemiBold" Margin="0,4,0,0" />
+                    <SelectableTextBlock Text="{Binding QuickSetup}" TextWrapping="Wrap" FontFamily="Consolas,Menlo,monospace" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- 2b. Or choose a single format -->
         <StackPanel IsVisible="{Binding HasTargets}" Spacing="14">
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="2. Choose the format you need" />
+                <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Or choose a single format" IsVisible="{Binding CanQuickExport}" />
+                <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="2. Choose the format you need" IsVisible="{Binding !CanQuickExport}" />
                 <c:HelpTip HelpId="convert.target" />
             </StackPanel>
 
@@ -88,6 +161,10 @@
             <StackPanel Spacing="16" MaxWidth="480" HorizontalAlignment="Left">
                 <c:Field HelpId="convert.includeChain" IsVisible="{Binding ShowIncludeChain}">
                     <CheckBox IsChecked="{Binding IncludeChain}" Content="Include the intermediate certificates" />
+                </c:Field>
+
+                <c:Field HelpId="convert.includeRoot" IsVisible="{Binding ShowIncludeRoot}">
+                    <CheckBox IsChecked="{Binding IncludeRoot}" Content="Include the root certificate" />
                 </c:Field>
 
                 <c:Field HelpId="convert.exportPassword" IsVisible="{Binding ShowExportPassword}">

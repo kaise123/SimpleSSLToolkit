@@ -2,7 +2,7 @@
 
 A simple Windows app for everyday certificate and key work, with nothing to install. Every screen and option is explained inside the app, so you should not need to look anything up.
 
-**Status:** version 1.0.0. Everything in the [plan](PLAN.md) is built. Windows x64 only for now; the exe is not code-signed.
+**Status:** version 1.1.0. Everything in the [plan](PLAN.md) is built. Windows x64 only for now; the exe is not code-signed.
 
 ## Download
 
@@ -26,6 +26,9 @@ Run `SimpleSSLToolkit.exe`. The app is not code-signed, so Windows SmartScreen m
   - SSH public keys (`.pub`)
   - reads old OpenSSL password-protected keys and Ed25519 keys
   - joins a certificate and its key from two separate files (for example `.crt` and `.key` into a PFX), checking that they belong together
+  - **quick exports** that write the set of files one kind of server wants and show the configuration lines to use: Windows / IIS (one PFX), Apache (certificate, key, chain), Nginx (full chain, key), HAProxy (one PEM)
+  - **checks before saving:** warns when the intermediate certificate is missing, when a root certificate is included that should not be, when unrelated certificates are in the file, when a certificate has expired and when the key does not match
+- **Name, names covered and expiry first:** wherever a certificate is shown, its Common Name, its Subject Alternative Names and its expiry date are large and bold, with the time left.
 - **Self-signed certificate:** one short form; everything else is optional.
 - **Certificate Authority:** create your own root or intermediate authority, issue certificates from it, or sign a request (CSR) made elsewhere.
 - **Windows certificate store:** browse and search the stores of your user account and of the computer, install a certificate from the toolkit (optionally with a key that cannot be exported again), copy one out into the toolkit, or remove one. Changing the computer's stores needs "Run as administrator".
@@ -91,7 +94,7 @@ To run from source: `dotnet run --project src/SimpleSSLToolkit.App`.
 gh release create v1.0.0 (Get-ChildItem publish\release\*.zip) --title "Simple SSL Toolkit 1.0.0" --notes-file notes.md
 ```
 
-Add `--prerelease` for a preview; the in-app update check ignores pre-releases. While the repository is private the in-app check cannot see releases and says so, pointing to the downloads page instead.
+Add `--prerelease` for a preview; the in-app update check ignores pre-releases. If GitHub cannot be reached the check says so and points to the downloads page instead.
 
 ## Plan
 

@@ -40,11 +40,19 @@ public partial class MainViewModel : ViewModelBase
         Pages = [home, .. tasks, new SettingsViewModel(services, interaction, applyTheme), new HelpViewModel()];
         CurrentPage = home;
 
+        VersionText = $"Version {services.AppVersion.ToString(3)}";
+
         if (services.DefaultsWarnings.Count > 0)
             StartupWarning = "Some values in defaults.json were ignored. " + string.Join(" ", services.DefaultsWarnings);
     }
 
     public IReadOnlyList<PageViewModel> Pages { get; }
+
+    /// <summary>Shown small at the foot of the sidebar.</summary>
+    public string VersionText { get; }
+
+    /// <summary>Who made the toolkit. The one place to change the credit line.</summary>
+    public string CreditText => "Made by kaise123";
 
     [ObservableProperty]
     public partial PageViewModel CurrentPage { get; set; }

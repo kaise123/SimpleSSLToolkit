@@ -13,6 +13,10 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="Simple SSL Toolkit"
                            FontSize="18" FontWeight="SemiBold" Margin="12,14,12,18" />
+                <StackPanel DockPanel.Dock="Bottom" Margin="12,8,12,6" Spacing="1">
+                    <TextBlock Text="{Binding VersionText}" FontSize="11" Opacity="0.6" />
+                    <TextBlock Text="{Binding CreditText}" FontSize="11" Opacity="0.6" />
+                </StackPanel>
                 <ListBox ItemsSource="{Binding Pages}"
                          SelectedItem="{Binding CurrentPage}"
                          Background="Transparent">

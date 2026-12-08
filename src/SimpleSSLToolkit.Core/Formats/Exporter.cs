@@ -46,6 +46,9 @@ public sealed record ExportOptions(ExportFormat Format)
     /// <summary>Add the intermediate certificates, where the format can hold them.</summary>
     public bool IncludeChain { get; init; } = true;
 
+    /// <summary>With the chain, also add the root certificate when the file has it. Servers rarely should send it.</summary>
+    public bool IncludeRoot { get; init; } = true;
+
     /// <summary>
     /// PFX: use the old 3DES/SHA-1 protection that old Windows and Java versions need.
     /// PuTTY: write the version 2 layout that PuTTY before 0.75 needs.
@@ -55,6 +58,29 @@ public sealed record ExportOptions(ExportFormat Format)
 
 /// <param name="Extension">Without the dot, e.g. "pfx".</param>
 public sealed record ExportedFile(string Extension, byte[] Content);
+
+/// <summary>A ready-made set of files for one kind of server.</summary>
+public enum ExportPreset
+{
+    /// <summary>One password-protected PFX.</summary>
+    Windows,
+
+    /// <summary>Certificate, key and intermediates as three files.</summary>
+    Apache,
+
+    /// <summary>Certificate with its intermediates in one file, and the key in another.</summary>
+    Nginx,
+
+    /// <summary>Everything in one PEM file.</summary>
+    HaProxy,
+}
+
+/// <param name="Suffix">What follows the base name, e.g. ".fullchain.pem".</param>
+/// <param name="Holds">One line saying what is in the file.</param>
+public sealed record PresetFile(string Suffix, byte[] Content, string Holds);
+
+/// <param name="Setup">The configuration lines that use the files; "{0}" stands for the folder and base name.</param>
+public sealed record PresetExport(IReadOnlyList<PresetFile> Files, string Setup, bool KeyUnprotected);
 
 /// <summary>Writes a certificate, its chain and its key in any supported format.</summary>
 public static class Exporter
@@ -117,6 +143,8 @@ public static class Exporter
         var chain = options.IncludeChain && certificate is not null
             ? Library.LibraryStore.OrderChain(certificate, contents.Others.ToList())
             : [];
+        if (!options.IncludeRoot && chain.Count > 0 && CertificateInfo.IsSelfSigned(chain[^1]))
+            chain.RemoveAt(chain.Count - 1);
 
         return options.Format switch
         {
@@ -133,6 +161,83 @@ public static class Exporter
             ExportFormat.KeyTraditional => new ExportedFile("key", Ascii(TraditionalPem(key!) + "\n")),
             _ => throw new ArgumentOutOfRangeException(nameof(options)),
         };
+    }
+
+    public static string PresetTitle(ExportPreset preset) => preset switch
+    {
+        ExportPreset.Windows => "Windows / IIS",
+        ExportPreset.Apache => "Apache",
+        ExportPreset.Nginx => "Nginx",
+        ExportPreset.HaProxy => "HAProxy",
+        _ => throw new ArgumentOutOfRangeException(nameof(preset)),
+    };
+
+    /// <summary>The presets need both halves: a certificate and its own key.</summary>
+    public static bool CanUsePresets(FileContents contents) =>
+        contents.Certificate is { } certificate && contents.PrivateKey is { } key && CertificateEngine.KeyMatches(certificate, key);
+
+    /// <summary>
+    /// Writes the set of files one kind of server wants. Server files never
+    /// carry the root; the Windows PFX carries it only when it is a private
+    /// one, which Windows then offers to install.
+    /// </summary>
+    /// <exception cref="CertificateInputException">Something the preset needs is missing.</exception>
+    public static PresetExport ExportFor(FileContents contents, ExportPreset preset, string? password, ITrustedRoots? trusted = null)
+    {
+        if (!CanUsePresets(contents))
+            throw new CertificateInputException("Format", "This needs a certificate together with its own private key.");
+
+        var report = ChainCheck.Analyse(contents, trusted);
+        var certificate = contents.Certificate!;
+        var key = contents.PrivateKey!;
+        var intermediates = report.Intermediates.ToList();
+        var certificatePem = CertificateFile.ToPem([certificate]);
+        var chainPem = intermediates.Count > 0 ? CertificateFile.ToPem(intermediates) : "";
+        var keyPem = Pkcs8Pem(key, null) + "\n";
+        var links = intermediates.Count == 0 ? "" : intermediates.Count == 1 ? " and its intermediate certificate" : $" and its {intermediates.Count} intermediate certificates";
+
+        switch (preset)
+        {
+            case ExportPreset.Windows:
+                if (string.IsNullOrEmpty(password))
+                    throw new CertificateInputException("Password",
+                        "A PFX file needs a password. Type one in the box above; you will be asked for it when you import the file in Windows.");
+                var forPfx = report.Root is { } root && !report.RootIsTrusted ? [.. intermediates, root] : intermediates;
+                return new PresetExport(
+                    [new(".pfx", Pfx(certificate, key, forPfx, password, legacy: false), $"The certificate{links} and the private key, protected by your password.")],
+                    "Double-click {0}.pfx to import it, or in IIS Manager open Server Certificates and choose Import. Then select the certificate in the site's https binding.",
+                    KeyUnprotected: false);
+
+            case ExportPreset.Apache:
+                var apache = new List<PresetFile>
+                {
+                    new(".crt", Ascii(certificatePem), "The certificate."),
+                    new(".key", Ascii(keyPem), "The private key."),
+                };
+                if (chainPem.Length > 0)
+                    apache.Add(new(".chain.crt", Ascii(chainPem), intermediates.Count == 1 ? "The intermediate certificate." : "The intermediate certificates."));
+                return new PresetExport(apache,
+                    "SSLCertificateFile      {0}.crt\nSSLCertificateKeyFile   {0}.key" + (chainPem.Length > 0 ? "\nSSLCertificateChainFile {0}.chain.crt" : ""),
+                    KeyUnprotected: true);
+
+            case ExportPreset.Nginx:
+                return new PresetExport(
+                    [
+                        new(".fullchain.pem", Ascii(certificatePem + chainPem), $"The certificate{links}, in the order Nginx wants."),
+                        new(".key", Ascii(keyPem), "The private key."),
+                    ],
+                    "ssl_certificate     {0}.fullchain.pem;\nssl_certificate_key {0}.key;",
+                    KeyUnprotected: true);
+
+            case ExportPreset.HaProxy:
+                return new PresetExport(
+                    [new(".pem", Ascii(certificatePem + chainPem + keyPem), $"The certificate{links} and the private key, all in one file.")],
+                    "bind :443 ssl crt {0}.pem",
+                    KeyUnprotected: true);
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(preset));
+        }
     }
 
     private static byte[] Ascii(string text) => Encoding.ASCII.GetBytes(text);
