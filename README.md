@@ -2,7 +2,7 @@
 
 A simple app for everyday certificate and key work on Windows and Linux, with nothing to install. Every screen and option is explained inside the app, so you should not need to look anything up.
 
-**Status:** version 1.2.0. Everything in the [plan](PLAN.md) is built. Runs on Windows x64 and on Linux x64 and ARM64; the program is not code-signed.
+**Status:** version 1.3.0. Everything in the [plan](PLAN.md) is built. Runs on Windows x64 and on Linux x64 and ARM64; the program is not code-signed.
 
 ## Download
 
