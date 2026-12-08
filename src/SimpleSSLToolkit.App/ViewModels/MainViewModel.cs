@@ -33,6 +33,11 @@ public partial class MainViewModel : ViewModelBase
             convert,
             new SelfSignedViewModel(services, interaction, Navigate, Export),
             new AuthorityViewModel(services, interaction, Navigate, Export),
+            new CheckerViewModel(services, interaction, async (name, content) =>
+            {
+                await convert.LoadAsync(name, content);
+                Navigate("screen.convert");
+            }),
             // Only where there is a Windows store to work with: on Linux the screen is left out.
             .. services.SystemStore is null ? (PageViewModel[])[] : [winStore],
         ];

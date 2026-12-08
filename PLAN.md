@@ -32,6 +32,7 @@ Home is task-led ("What do you want to do?"), with a sidebar for the same items.
 | Convert | Drop any file; the app identifies it and offers target formats | Target format, password if needed | Legacy encryption, key encoding |
 | Self-signed certificate | One-form creation | Name, extra names, validity | Key type, usages, extensions |
 | Certificate Authority | Create a CA, then sign certificates or CSRs with it | CA name, validity; then the short self-signed form | Path length, intermediates, serial numbers |
+| Check a server | Connects to a server, reads its certificate and chain, tests protocol versions and ciphers, and grades the installation | Name or IP address, port | Service (STARTTLS kinds), server name (SNI), full cipher list |
 | Windows store | Browse, import to and export from Windows stores | Store picker, search | Local Machine store (needs elevation) |
 | Settings | Defaults, storage location, theme, crypto library and app updates | | |
 | Help | Searchable index of every feature and term | | |
@@ -84,6 +85,8 @@ Each milestone ended with a runnable exe. Milestones 1 to 4 were released as pre
 7. **Settings and updates (done):** the standard choices in `defaults.json` are editable in Settings and take effect at once; "Update the key format library" fetches the newest same-major BouncyCastle from NuGet (fixed address), requires the publisher's Authenticode signature, the identity and version checks, and the self-tests run in a second copy of the toolkit (`--selftest`), then installs it to `Data\lib`; "Go back to the built-in copy" removes it; "Check for a newer toolkit" asks GitHub for the latest release and links to the downloads page. The signature is also checked each time a replacement is loaded.
 8. **Help and polish (done):** the toolkit's own icon (drawn by `tools\make-icon.ps1`), joining a certificate and its key from two separate files in Convert with a key-match check, and removal of the placeholder screen. The Help screen, search and the help-coverage test cover every screen and option.
 9. **Release (done):** version 1.0.0. `build.ps1` produces both downloads as zips; the steps are in the README.
+
+Added after 1.0.0: Linux builds (1.2.0), adding and finding intermediate certificates (1.3.0), and the server checker (1.4.0). The checker writes its own TLS "hello" messages (`Core/Checker/TlsWire.cs`) so that it can ask about protocol versions and ciphers this computer would itself refuse; it never completes those handshakes. It does not test for specific vulnerabilities (Heartbleed, ROBOT and the like) and does not check revocation.
 
 ## Not done
 

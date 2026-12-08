@@ -41,6 +41,12 @@
     "text": "A Certificate Authority (CA) is a certificate whose job is to sign other certificates. If you install your CA on your own computers once, every certificate you issue from it is then trusted by them automatically. Useful when you have several internal servers.",
     "result": "A CA certificate to install on your machines, and any number of certificates signed by it."
   },
+  "screen.checker": {
+    "title": "Check a server",
+    "summary": "Connect to a website or any other TLS service and see whether its certificate is installed correctly.",
+    "text": "Use this after installing a certificate, or whenever something that connects to a server complains about it. Enter the server's name or IP address and its port. The toolkit connects the way a visitor would, reads the certificate and the intermediate certificates the server sends, and asks which protocol versions and cipher suites it accepts. It works on any port and on services that are not websites: mail servers, FTP, LDAP directories, PostgreSQL and Remote Desktop are asked to start TLS in their own language first. Nothing is changed on the server and no login is attempted. This screen only goes online when you press Check server, and it talks only to the server you name.",
+    "result": "A grade from A+ to F in the style of the public server tests, the certificate's names and expiry date, and a list of what is right and what needs fixing, each with a plain explanation."
+  },
   "screen.winstore": {
     "title": "Windows certificate store",
     "summary": "Browse the certificates Windows holds, and move certificates in or out.",
@@ -466,5 +472,71 @@
     "text": "The public half of the key as a single line of text, starting with ssh-rsa, ecdsa-sha2 or ssh-ed25519. It is safe to share. A server lets you log in with the private key once this line has been added to it.",
     "when": "Used by: a server's authorized_keys file, and the SSH key settings of GitHub, GitLab, Azure and similar services.",
     "recommended": "Choose this when a server or service asks for your SSH key. Never give it the private key."
+  },
+  "checker.address": {
+    "title": "Server name or IP address",
+    "text": "The server to connect to: a name such as www.example.com, or an IP address such as 192.0.2.10. You can also paste a whole address like https://www.example.com:8443/login or mail.example.com:587; the name and port are picked out for you. The server has to be reachable from this computer, so servers on your own network work as well as public ones.",
+    "when": "Use the name people really use to reach the service, because the certificate is checked against it. If you have to connect by IP address, put the real name under \"Server name\" in More options.",
+    "recommended": "The same name you would type in a browser or mail program."
+  },
+  "checker.port": {
+    "title": "Port",
+    "text": "The port number the service listens on, from 1 to 65535. Any port can be checked.",
+    "when": "Common ports: 443 websites (HTTPS), 8443 and 9443 management pages, 25 and 587 mail sending (SMTP), 465 mail sending with TLS from the start, 993 IMAP, 995 POP3, 143 and 110 mail with STARTTLS, 636 LDAPS, 389 LDAP, 990 and 21 FTP, 3389 Remote Desktop, 5432 PostgreSQL. Microsoft SQL Server (1433) and MySQL (3306) cannot be checked: they wrap TLS inside their own protocols.",
+    "recommended": "443 for a website."
+  },
+  "checker.service": {
+    "title": "Service",
+    "text": "How the service gets to TLS. Most services, including HTTPS, start TLS straight away. Some begin in plain text and only switch to TLS after being asked, known as STARTTLS; for those the toolkit first has to speak a little of the service's own language. Left on \"Work it out from the port\", the well-known ports are recognised: 25, 587 and 2525 as SMTP, 143 as IMAP, 110 as POP3, 21 as FTP, 389 and 3268 as LDAP, 5432 as PostgreSQL and 3389 as Remote Desktop. Every other port is treated as TLS from the start.",
+    "when": "Choose the service yourself when it runs on an unusual port, for example a mail server answering SMTP on port 2500. If a check says something answers but not with TLS, this is the setting to look at.",
+    "recommended": "Work it out from the port."
+  },
+  "checker.serverName": {
+    "title": "Server name (when it differs from the address)",
+    "text": "The name to ask the server for and to check the certificate against. One server often holds certificates for many names and chooses between them by the name the visitor asks for (called SNI). When you connect by IP address, or through a different name such as a load balancer's, fill in the real name here so the server presents the right certificate and the name check means something.",
+    "when": "Fill it in when checking by IP address, when testing one machine behind a load balancer, or before DNS has been pointed at a new server.",
+    "recommended": "Leave it empty when the address above is already the name people use."
+  },
+  "checker.allCiphers": {
+    "title": "List every cipher suite",
+    "text": "Normally the check only looks for weak and insecure cipher suites, which is what affects the grade. With this ticked it works out the complete list the server accepts for each protocol version, in the server's own order of choice. That takes one connection per suite, typically 20 to 60 connections in total, so it is slower and may trip rate limits on some servers.",
+    "when": "Tick it when you are tuning a server's cipher list or need to show an auditor exactly what is enabled.",
+    "recommended": "Leave it off for a routine check."
+  },
+  "checker.grade": {
+    "title": "Grade",
+    "text": "A single mark for the whole installation, following the well-known public server tests. It starts at A and each weakness puts a ceiling on it. A+ needs TLS 1.3, no warnings at all and, for websites, a long-lived Strict-Transport-Security header. B means something should be fixed: old protocol versions (TLS 1.0 or 1.1) still on, weak ciphers such as 3DES, no forward secrecy, or a missing intermediate certificate. C means outdated settings: SSL 3.0, RC4, or nothing newer than TLS 1.1. F means a serious weakness: SSL 2.0, cipher suites with no real protection, or a very small key. T means the certificate itself is not trusted, because it is for a different name, has expired, is self-signed or comes from an authority this computer does not know; the grade the rest would have earned is shown beside it.",
+    "when": "A grade of T is expected for a self-signed certificate or one from your own internal authority, unless that authority's root is installed as trusted on this computer.",
+    "recommended": "Aim for A. Each finding that holds the grade down says so and explains the fix."
+  },
+  "checker.findings": {
+    "title": "What was found",
+    "text": "Everything the check noticed, worst first. PROBLEM marks something that makes connections fail or unsafe. WARNING marks a weakness that lowers the grade. NOTE is something worth knowing that does not lower it. OK confirms a thing that was checked and is right. Each line explains what it means and what to change.",
+    "when": "Start at the top. A line that holds the grade down says which grade it limits the server to.",
+    "recommended": "Fix every PROBLEM and WARNING; the NOTE lines are optional improvements."
+  },
+  "checker.chain": {
+    "title": "Certificates the server sends",
+    "text": "A server should send its own certificate first, followed by each intermediate certificate up to, but not including, the root. This list shows exactly what arrived and in what order. A missing intermediate is the most common installation mistake: browsers that happen to have seen the authority before still work, while phones, programs and other servers refuse to connect. The root is not needed because every device already has its own copy.",
+    "when": "If an intermediate is missing, use \"Open this certificate in Convert\", press \"Find automatically\" there, and export the complete file for your server.",
+    "recommended": "The server's own certificate first, then its intermediates, and no root."
+  },
+  "checker.protocols": {
+    "title": "Protocol versions",
+    "text": "TLS has had several versions and a server can have any mix switched on. TLS 1.3 and 1.2 are current. TLS 1.0 and 1.1 were withdrawn in 2021 and are refused by today's browsers. SSL 3.0 and SSL 2.0 are broken and should always be off. Each version is asked for on its own, by a hand-written request, so the answer does not depend on which versions this computer is willing to use.",
+    "when": "Leave TLS 1.0 or 1.1 on only if very old devices that cannot be updated have to connect, and accept the lower grade that brings.",
+    "recommended": "TLS 1.2 and TLS 1.3 enabled, everything older off."
+  },
+  "checker.ciphers": {
+    "title": "Cipher suites",
+    "text": "A cipher suite is the set of methods used to agree keys and encrypt a connection. \"Strong\" suites use modern authenticated encryption (AES-GCM, ChaCha20). \"Older design\" suites use CBC mode, which is still sound but dated. \"Weak\" suites use RC4, 3DES, DES or MD5. \"Insecure\" suites give no real protection: no encryption, no proof of who the server is, or deliberately weakened export strength. Forward secrecy (ECDHE or DHE in the name) means recorded traffic cannot be read later even if the server's key leaks.",
+    "when": "Without \"List every cipher suite\" ticked, only weak and insecure suites the server agreed to are shown here.",
+    "recommended": "Only strong suites with forward secrecy; older-design suites are acceptable where old clients need them."
+  },
+  "checker.details": {
+    "title": "Details",
+    "text": "The smaller facts behind the result: who issued the certificate, its key and fingerprint, the key exchange the server uses, what an ordinary connection from this computer negotiates, and for websites the server software and whether it tells browsers to always use HTTPS (Strict-Transport-Security). The fingerprint is a unique value for the certificate, useful for confirming that two servers present the same one.",
+    "when": "Look here when comparing two servers, or when a finding mentions something you want to see the exact value of.",
+    "recommended": "Nothing to set; this part is for reference."
   }
 }

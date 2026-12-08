@@ -1,0 +1,192 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             xmlns:parts="using:SimpleSSLToolkit.App.Views.Parts"
+             x:Class="SimpleSSLToolkit.App.Views.CheckerView"
+             x:DataType="vm:CheckerViewModel">
+    <UserControl.Resources>
+        <!-- One line of a list, with a coloured word in front saying how good or bad it is. -->
+        <DataTemplate x:Key="CheckLineTemplate" x:DataType="vm:CheckLine">
+            <Grid ColumnDefinitions="84,*" Margin="0,5">
+                <Panel Grid.Column="0" VerticalAlignment="Top" Margin="0,2,0,0">
+                    <TextBlock Text="{Binding Mark}" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsBad}"
+                               Foreground="{DynamicResource ErrorTextBrush}" />
+                    <TextBlock Text="{Binding Mark}" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsWarning}"
+                               Foreground="{DynamicResource WarningTextBrush}" />
+                    <TextBlock Text="{Binding Mark}" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsInfo}" Opacity="0.7" />
+                    <TextBlock Text="{Binding Mark}" FontSize="11" FontWeight="Bold" IsVisible="{Binding IsGood}"
+                               Foreground="{DynamicResource SuccessTextBrush}" />
+                </Panel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <SelectableTextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <SelectableTextBlock Text="{Binding Detail}" TextWrapping="Wrap" Opacity="0.85" IsVisible="{Binding HasDetail}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="20">
+        <c:ScreenHeader HelpId="screen.checker" />
+
+        <Grid ColumnDefinitions="*,16,130">
+            <c:Field Grid.Column="0" HelpId="checker.address">
+                <TextBox Text="{Binding Address}" PlaceholderText="Example: www.example.com or 192.0.2.10" />
+            </c:Field>
+            <c:Field Grid.Column="2" HelpId="checker.port">
+                <TextBox Text="{Binding Port}" MaxLength="5" />
+            </c:Field>
+        </Grid>
+
+        <Expander Header="More options (other services, checking by IP address, full cipher list)" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="20">
+                <c:Field HelpId="checker.service">
+                    <ComboBox ItemsSource="{Binding ServiceOptions}" SelectedItem="{Binding SelectedService}" MinWidth="420">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ServiceOption">
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </c:Field>
+
+                <c:Field HelpId="checker.serverName">
+                    <TextBox Text="{Binding ServerName}" PlaceholderText="Optional. Example: www.example.com" />
+                </c:Field>
+
+                <c:Field HelpId="checker.allCiphers">
+                    <CheckBox IsChecked="{Binding ListAllCiphers}" Content="List every cipher suite the server accepts (slower)" />
+                </c:Field>
+            </StackPanel>
+        </Expander>
+
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Classes="accent" Content="Check server" Command="{Binding CheckCommand}" IsEnabled="{Binding CanCheck}" IsDefault="True" />
+            <Button Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}" />
+        </StackPanel>
+
+        <StackPanel Spacing="8" IsVisible="{Binding IsBusy}">
+            <ProgressBar IsIndeterminate="True" Width="320" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding Progress}" TextWrapping="Wrap" Opacity="0.8" />
+        </StackPanel>
+
+        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource ErrorTextBrush}" IsVisible="{Binding HasError}" />
+        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource SuccessTextBrush}" IsVisible="{Binding HasStatus}" />
+
+        <!-- The result -->
+        <StackPanel Spacing="24" IsVisible="{Binding HasResult}">
+            <Border Padding="18,16" CornerRadius="8" Background="{DynamicResource SidebarBackgroundBrush}">
+                <Grid ColumnDefinitions="Auto,20,*">
+                    <StackPanel Grid.Column="0" Spacing="2" MinWidth="96">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="GRADE" FontSize="11" FontWeight="SemiBold" Opacity="0.7" VerticalAlignment="Center" />
+                            <c:HelpTip HelpId="checker.grade" />
+                        </StackPanel>
+                        <Panel>
+                            <TextBlock Text="{Binding Grade}" FontSize="64" FontWeight="Bold" IsVisible="{Binding GradeIsGood}"
+                                       Foreground="{DynamicResource SuccessTextBrush}" />
+                            <TextBlock Text="{Binding Grade}" FontSize="64" FontWeight="Bold" IsVisible="{Binding GradeIsMiddling}"
+                                       Foreground="{DynamicResource WarningTextBrush}" />
+                            <TextBlock Text="{Binding Grade}" FontSize="64" FontWeight="Bold" IsVisible="{Binding GradeIsBad}"
+                                       Foreground="{DynamicResource ErrorTextBrush}" />
+                        </Panel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center">
+                        <SelectableTextBlock Text="{Binding GradeMeaning}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <SelectableTextBlock Text="{Binding ServerLine}" TextWrapping="Wrap" Opacity="0.8" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <WrapPanel>
+                <Button Content="Copy report" Command="{Binding CopyReportCommand}" Margin="0,0,12,8" />
+                <Button Content="Save report…" Command="{Binding SaveReportCommand}" Margin="0,0,12,8" />
+                <Button Content="Open this certificate in Convert" Command="{Binding OpenInConvertCommand}" Margin="0,0,12,8">
+                    <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                            <Binding Path="HasCertificate" />
+                            <Binding Path="CanOpenInConvert" />
+                        </MultiBinding>
+                    </Button.IsVisible>
+                </Button>
+            </WrapPanel>
+
+            <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="What was found" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <c:HelpTip HelpId="checker.findings" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Findings}" ItemTemplate="{StaticResource CheckLineTemplate}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8" IsVisible="{Binding HasCertificate}">
+                <TextBlock Text="The certificate" FontSize="18" FontWeight="SemiBold" />
+                <parts:CertificateHeadlineView DataContext="{Binding Headline}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8" IsVisible="{Binding HasCertificate}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Certificates the server sends, in order" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <c:HelpTip HelpId="checker.chain" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Chain}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChainLine">
+                            <Grid ColumnDefinitions="28,*" Margin="0,5">
+                                <TextBlock Grid.Column="0" Text="{Binding Number}" FontWeight="Bold" Opacity="0.7" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <SelectableTextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <SelectableTextBlock Text="{Binding Detail}" TextWrapping="Wrap" Opacity="0.85" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Protocol versions" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <c:HelpTip HelpId="checker.protocols" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Protocols}" ItemTemplate="{StaticResource CheckLineTemplate}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8" IsVisible="{Binding HasCiphers}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding CiphersTitle}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <c:HelpTip HelpId="checker.ciphers" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding CipherGroups}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CipherGroup">
+                            <StackPanel Spacing="2" Margin="0,4,0,8">
+                                <TextBlock Text="{Binding Protocol}" FontWeight="SemiBold" Opacity="0.75" />
+                                <ItemsControl ItemsSource="{Binding Suites}" ItemTemplate="{StaticResource CheckLineTemplate}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Details" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <c:HelpTip HelpId="checker.details" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Facts}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FactLine">
+                            <Grid ColumnDefinitions="230,*" Margin="0,4">
+                                <TextBlock Grid.Column="0" Text="{Binding Label}" Opacity="0.75" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

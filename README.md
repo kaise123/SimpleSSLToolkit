@@ -2,7 +2,7 @@
 
 A simple app for everyday certificate and key work on Windows and Linux, with nothing to install. Every screen and option is explained inside the app, so you should not need to look anything up.
 
-**Status:** version 1.3.0. Everything in the [plan](PLAN.md) is built. Runs on Windows x64 and on Linux x64 and ARM64; the program is not code-signed.
+**Status:** version 1.4.0. Everything in the [plan](PLAN.md) is built. Runs on Windows x64 and on Linux x64 and ARM64; the program is not code-signed.
 
 ## Download
 
@@ -49,6 +49,7 @@ It needs a graphical desktop (X11, or Wayland through XWayland, which every main
 - **Name, names covered and expiry first:** wherever a certificate is shown, its Common Name, its Subject Alternative Names and its expiry date are large and bold, with the time left.
 - **Self-signed certificate:** one short form; everything else is optional.
 - **Certificate Authority:** create your own root or intermediate authority, issue certificates from it, or sign a request (CSR) made elsewhere.
+- **Check a server:** connect to a website or any other TLS service, by name or IP address and on any port, and see whether its certificate is installed correctly. It reads the certificate and the chain exactly as the server sends them, tests which protocol versions (SSL 2.0 to TLS 1.3) and cipher suites the server accepts, and gives a grade from A+ to F in the style of the public server tests, or T when the certificate is not trusted. Every finding is explained with what to change. Services that only start TLS when asked are supported: SMTP, IMAP, POP3, FTP, LDAP, PostgreSQL and Remote Desktop. A separate "server name" allows checking by IP address or behind a load balancer; the complete cipher list is optional; the report can be copied or saved, and the server's certificates opened in Convert.
 - **Windows certificate store:** browse and search the stores of your user account and of the computer, install a certificate from the toolkit (optionally with a key that cannot be exported again), copy one out into the toolkit, or remove one. Changing the computer's stores needs "Run as administrator".
 - **Settings:** light or dark theme, the standard key type, sizes, hash and validity periods, and the update buttons described below.
 - **Help:** a searchable list of every screen, option and format. Every option also has an "i" button beside it.
@@ -69,7 +70,7 @@ The app keeps everything in a `Data` folder next to the exe, so the whole folder
 - SSH, PuTTY, Ed25519 and old OpenSSL key formats use the [BouncyCastle](https://www.bouncycastle.org/csharp/) library, built into the exe. Settings has an "Update the key format library" button that downloads the newest compatible release from NuGet, checks the publisher's digital signature, tests it and installs it to `Data\lib\`; "Go back to the built-in copy" undoes it. You can also put the official `BouncyCastle.Cryptography.dll` (the `net6.0` build from the NuGet package) there by hand. A replacement is used only if it is signed by its publisher, not older than the built-in copy and from the same major version. Settings shows which copy is in use, and why a replacement was refused.
 - The "needs .NET" download uses the installed .NET runtime, including newer versions.
 - Security-relevant defaults live in `Data\defaults.json` and can be raised from Settings.
-- Settings can check GitHub for a newer toolkit. The toolkit only goes online when one of the update buttons is pressed.
+- Settings can check GitHub for a newer toolkit. Apart from "Find automatically" for a missing intermediate and "Check a server", which talks only to the server you name, the toolkit only goes online when one of the update buttons is pressed.
 
 ## Build
 
@@ -101,7 +102,7 @@ To run from source: `dotnet run --project src/SimpleSSLToolkit.App`.
 
 - Every screen has a header and every input sits in a `Field` with an "i" button; every help ID used has an entry in `help.json`. Adding an option without help text fails the build.
 - All use of BouncyCastle goes through `Formats/BouncyCastleBridge.cs`, so the replaceable library has one small surface. `SelfTests.cs` checks that surface against published test vectors; `SimpleSSLToolkit --selftest <folder> <version>` runs it against a library in a folder and exits with 0 on success.
-- Tests never use the internet: downloads go through `IWebFetcher`. The app itself goes online only when a button is pressed: the two update checks in Settings and "Find automatically" for a missing intermediate.
+- Tests never use the internet: downloads go through `IWebFetcher`. The app itself goes online only when a button is pressed: the two update checks in Settings, "Find automatically" for a missing intermediate, and "Check server". The server checker is tested against a TLS server the tests start on the local machine; on Windows that server's throwaway intermediate certificate is placed in the Intermediate store while a test runs and removed afterwards.
 
 ### Making a release
 
