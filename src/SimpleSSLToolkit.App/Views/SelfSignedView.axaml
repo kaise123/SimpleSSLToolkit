@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             xmlns:parts="using:SimpleSSLToolkit.App.Views.Parts"
+             x:Class="SimpleSSLToolkit.App.Views.SelfSignedView"
+             x:DataType="vm:SelfSignedViewModel">
+    <StackPanel>
+        <c:ScreenHeader HelpId="screen.selfsigned" />
+
+        <StackPanel IsVisible="{Binding IsEditing}" Spacing="20" MaxWidth="560" HorizontalAlignment="Left">
+            <parts:CertificateFormView DataContext="{Binding Form}" />
+
+            <c:Field HelpId="field.validDays">
+                <TextBox Text="{Binding ValidDays}" Width="120" HorizontalAlignment="Left" MaxLength="5" />
+            </c:Field>
+
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource ErrorTextBrush}" IsVisible="{Binding HasError}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="accent" Content="Create certificate" Command="{Binding CreateCommand}" />
+                <Button Content="Advanced options…" Command="{Binding AdvancedCommand}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding Form.AdvancedSummary}" TextWrapping="Wrap" Opacity="0.75" />
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding IsDone}" Spacing="16" MaxWidth="680" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding DoneTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SuccessTextBrush}" />
+
+            <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold" Text="What to do next" />
+                <ItemsControl ItemsSource="{Binding DoneLines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,3" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="accent" Content="Export or convert…" Command="{Binding ExportCommand}" />
+                <Button Content="Open My certificates" Command="{Binding ShowLibraryCommand}" />
+                <Button Content="Create another" Command="{Binding AnotherCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

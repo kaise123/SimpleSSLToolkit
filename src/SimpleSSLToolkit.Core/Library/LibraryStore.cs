@@ -160,6 +160,27 @@ public sealed class LibraryStore(string dataDirectory, TimeProvider? clock = nul
         return System.Text.Encoding.UTF8.GetBytes(text);
     }
 
+    /// <summary>Loads a stored certificate together with its private key, ready to sign with or install.</summary>
+    /// <exception cref="CertificateInputException">The private key is not held here.</exception>
+    public static X509Certificate2 LoadWithKey(StoredCertificate certificate)
+    {
+        if (!File.Exists(certificate.KeyPath))
+            throw new CertificateInputException("Certificate", $"The private key for {certificate.Name} is not held in the toolkit.");
+
+        using var key = CertificateEngine.LoadPrivateKey(File.ReadAllText(certificate.KeyPath));
+        using var publicOnly = CertificateFile.ReadCertificates(File.ReadAllBytes(certificate.CertificatePath))[0];
+        return key switch
+        {
+            RSA rsa => publicOnly.CopyWithPrivateKey(rsa),
+            ECDsa ecdsa => publicOnly.CopyWithPrivateKey(ecdsa),
+            _ => throw new CertificateInputException("Certificate", "Unsupported key type."),
+        };
+    }
+
+    /// <summary>The intermediate and root certificates stored with a certificate, nearest first.</summary>
+    public static IReadOnlyList<X509Certificate2> LoadChain(StoredCertificate certificate) =>
+        File.Exists(certificate.ChainPath) ? CertificateFile.ReadCertificates(File.ReadAllBytes(certificate.ChainPath)) : [];
+
     /// <summary>Newest first. Folders that cannot be read are skipped.</summary>
     public IReadOnlyList<StoredCertificate> ListCertificates() =>
         Folders(CertificatesDirectory).Select(ReadCertificate).OfType<StoredCertificate>()

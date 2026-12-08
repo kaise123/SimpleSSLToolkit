@@ -56,11 +56,21 @@ public sealed class CertificateEngine(CryptoDefaults defaults, TimeProvider? clo
         return AttachKey(certificate, key);
     }
 
-    /// <summary>Creates a self-signed Certificate Authority. The result includes the private key.</summary>
-    public X509Certificate2 CreateAuthority(AuthorityDetails details)
+    /// <summary>
+    /// Creates a Certificate Authority. Without a parent it signs itself (a root).
+    /// With a parent it is an intermediate, signed by the parent.
+    /// The result includes the private key.
+    /// </summary>
+    public X509Certificate2 CreateAuthority(AuthorityDetails details, X509Certificate2? parent = null)
     {
         if (details.PathLength is < 0)
             throw new CertificateInputException("PathLength", "The number of levels below the authority cannot be negative.");
+
+        using var parentKey = parent is null ? null : AuthorityKey(parent);
+        if (parent?.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault()
+            is { HasPathLengthConstraint: true, PathLengthConstraint: 0 })
+            throw new CertificateInputException("Authority",
+                "The chosen authority is limited to signing ordinary certificates, so it cannot sign another authority.");
 
         using var key = GenerateKey(details.Key);
         var subject = BuildName(details.Subject);
@@ -75,9 +85,17 @@ public sealed class CertificateEngine(CryptoDefaults defaults, TimeProvider? clo
             X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign | X509KeyUsageFlags.DigitalSignature, critical: true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
 
-        var (notBefore, notAfter) = Validity(details.ValidDays ?? defaults.AuthorityValidityDays);
-        using var certificate = Sign(request, subject, key, notBefore, notAfter);
-        return AttachKey(certificate, key);
+        if (parent is null)
+        {
+            var (notBefore, notAfter) = Validity(details.ValidDays ?? defaults.AuthorityValidityDays);
+            using var root = Sign(request, subject, key, notBefore, notAfter);
+            return AttachKey(root, key);
+        }
+
+        request.CertificateExtensions.Add(AuthorityKeyIdentifierFor(parent));
+        var (start, end) = ValidityWithin(parent, details.ValidDays ?? defaults.AuthorityValidityDays);
+        using var intermediate = Sign(request, parent.SubjectName, parentKey!, start, end);
+        return AttachKey(intermediate, key);
     }
 
     /// <summary>

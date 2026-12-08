@@ -149,6 +149,48 @@
     "when": "Fill it in only for internal certificates where you want a contact shown.",
     "recommended": "Leave empty."
   },
+  "field.validDays": {
+    "title": "Valid for (days)",
+    "text": "How many days the certificate is valid for, counted from now. After that, software will reject it and a new one must be made and installed. Shorter periods are safer if a key is ever stolen; longer ones mean less work. A certificate signed by an authority cannot outlast the authority, and the toolkit will tell you the longest period allowed.",
+    "when": "Shorten it for short-lived tests. Lengthen it for equipment that is awkward to update, but note that Apple devices reject server certificates valid for more than 825 days, even from your own authority.",
+    "recommended": "365 days (one year)."
+  },
+  "ca.authorities": {
+    "title": "Your authorities",
+    "text": "The Certificate Authorities held in the toolkit together with their private keys, which is what lets them sign. A root authority signs itself and is the one your machines need to trust. An intermediate authority is signed by another authority and is trusted through it. Select one, then choose what to do with it.",
+    "when": "Issue a certificate when you need a new certificate and key for one of your own servers. Sign a request when someone else made the key and sent you a request (CSR). Save the authority certificate to install it on machines that should trust it.",
+    "recommended": "One root authority is enough for most small networks."
+  },
+  "ca.name": {
+    "title": "Authority name",
+    "text": "The name people will see when they look at who issued a certificate, and in the list of trusted authorities on each machine. It is not a domain name. Pick something that makes clear it is yours and internal.",
+    "when": "Always fill this in. It cannot be changed after the authority is created.",
+    "recommended": "Your organisation and the word CA, for example \"Example Ltd Internal CA\"."
+  },
+  "ca.validDays": {
+    "title": "Authority valid for (days)",
+    "text": "How long the authority itself lasts. Every certificate it signs stops being trusted when the authority expires, and the new authority then has to be installed on every machine again, so authorities are usually given a long life.",
+    "when": "Shorten it for a test authority you plan to throw away.",
+    "recommended": "3650 days (ten years)."
+  },
+  "ca.parent": {
+    "title": "Signed by",
+    "text": "Normally a new authority signs itself, which makes it a root: the top of its own chain. Choosing one of your existing authorities here makes an intermediate instead. Machines that trust the parent then trust the new one automatically, and the root's private key can be kept somewhere safer because day-to-day signing is done by the intermediate.",
+    "when": "Choose a parent only if you deliberately want a two-level setup, for example a root you keep offline and an intermediate you use.",
+    "recommended": "Nothing: it signs itself."
+  },
+  "ca.pathLength": {
+    "title": "Levels of authorities allowed below",
+    "text": "Limits how many further authorities may be chained beneath this one. 0 means it may sign ordinary certificates only, and never another authority. 1 allows one level of intermediate below it, and so on. Leaving it empty sets no limit. In certificate terms this is the path length constraint.",
+    "when": "Set 0 on an intermediate that should only ever issue server certificates.",
+    "recommended": "Leave empty for a root. Use 0 for an intermediate."
+  },
+  "ca.requestText": {
+    "title": "The request to sign (CSR)",
+    "text": "A request is made on the server that needs the certificate; it contains the server's public key and the names it wants, and the private key never leaves that server. Signing it here produces the certificate to send back. Only the name and addresses are taken from the request; what the certificate may be used for and how long it lasts are set by you below, so a request cannot give itself extra powers.",
+    "when": "Paste the text, or choose the .csr file, when a device or colleague sends you a request. If you need the key as well, use Issue a certificate instead.",
+    "recommended": "Check the names shown afterwards are the ones you expected before handing the certificate back."
+  },
   "request.csrText": {
     "title": "The request (CSR)",
     "text": "This block of text is the Certificate Signing Request, or CSR. It contains the names you entered and the public half of your key, signed to prove you hold the private half. It is safe to send: it contains nothing secret. Your provider needs all of it, including the BEGIN and END lines.",

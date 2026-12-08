@@ -1,0 +1,199 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SimpleSSLToolkit.App.ViewModels"
+             xmlns:c="using:SimpleSSLToolkit.App.Controls"
+             xmlns:parts="using:SimpleSSLToolkit.App.Views.Parts"
+             x:Class="SimpleSSLToolkit.App.Views.AuthorityView"
+             x:DataType="vm:AuthorityViewModel">
+    <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+        <c:ScreenHeader HelpId="screen.ca" />
+
+        <!-- Overview: pick an authority and what to do with it -->
+        <StackPanel IsVisible="{Binding IsOverview}" Spacing="16">
+            <TextBlock IsVisible="{Binding !HasAuthorities}" TextWrapping="Wrap"
+                       Text="You do not have an authority yet. Create one first; after that you can issue as many certificates from it as you like." />
+
+            <StackPanel IsVisible="{Binding HasAuthorities}" Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock FontWeight="SemiBold" VerticalAlignment="Center" Text="Your authorities" />
+                    <c:HelpTip HelpId="ca.authorities" />
+                </StackPanel>
+
+                <ListBox ItemsSource="{Binding Authorities}" SelectedItem="{Binding Selected}" Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AuthorityItem">
+                            <StackPanel Spacing="2" Margin="0,4">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Facts}" Opacity="0.75" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <WrapPanel IsVisible="{Binding HasSelection}">
+                    <Button Classes="accent" Content="Issue a certificate" Command="{Binding StartIssueCommand}" Margin="0,0,12,8" />
+                    <Button Content="Sign a request (CSR)" Command="{Binding StartSignCommand}" Margin="0,0,12,8" />
+                    <Button Content="Save authority certificate…" Command="{Binding SaveAuthorityCertificateCommand}" Margin="0,0,12,8" />
+                </WrapPanel>
+            </StackPanel>
+
+            <Button Content="Create a new authority" Command="{Binding StartCreateCommand}" />
+        </StackPanel>
+
+        <!-- Create an authority -->
+        <StackPanel IsVisible="{Binding IsCreating}" Spacing="20" Width="560" HorizontalAlignment="Left">
+            <TextBlock FontSize="18" FontWeight="SemiBold" Text="New authority" />
+
+            <c:Field HelpId="ca.name">
+                <TextBox Text="{Binding AuthorityForm.CommonName}" PlaceholderText="Example: Example Ltd Internal CA" />
+            </c:Field>
+
+            <c:Field HelpId="field.organization">
+                <TextBox Text="{Binding AuthorityForm.Organization}" PlaceholderText="Optional. Example: Example Ltd" />
+            </c:Field>
+
+            <c:Field HelpId="field.country">
+                <TextBox Text="{Binding AuthorityForm.Country}" MaxLength="2" Width="120" HorizontalAlignment="Left"
+                         PlaceholderText="e.g. GB" />
+            </c:Field>
+
+            <c:Field HelpId="ca.validDays">
+                <TextBox Text="{Binding AuthorityValidDays}" Width="120" HorizontalAlignment="Left" MaxLength="5" />
+            </c:Field>
+
+            <Expander Header="Advanced (optional)" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="20">
+                    <c:Field HelpId="ca.parent">
+                        <ComboBox ItemsSource="{Binding ParentOptions}" SelectedItem="{Binding SelectedParent}" MinWidth="320">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ParentOption">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </c:Field>
+
+                    <c:Field HelpId="ca.pathLength">
+                        <TextBox Text="{Binding PathLength}" Width="120" HorizontalAlignment="Left" MaxLength="2"
+                                 PlaceholderText="No limit" />
+                    </c:Field>
+
+                    <c:Field HelpId="field.keyType">
+                        <ComboBox ItemsSource="{Binding AuthorityForm.KeyOptions}" SelectedItem="{Binding AuthorityForm.SelectedKey}" MinWidth="320">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:KeyOption">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </c:Field>
+
+                    <c:Field HelpId="field.hash">
+                        <ComboBox ItemsSource="{Binding AuthorityForm.HashOptions}" SelectedItem="{Binding AuthorityForm.SelectedHash}" MinWidth="320">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:HashOption">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </c:Field>
+                </StackPanel>
+            </Expander>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="accent" Content="Create authority" Command="{Binding CreateAuthorityCommand}" />
+                <Button Content="Back" Command="{Binding BackCommand}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Issue a new certificate -->
+        <StackPanel IsVisible="{Binding IsIssuing}" Spacing="20" Width="560" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock FontSize="18" FontWeight="SemiBold" Text="Issue a certificate" />
+                <TextBlock Text="{Binding WorkingWith}" Opacity="0.75" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <parts:CertificateFormView DataContext="{Binding Form}" />
+
+            <c:Field HelpId="field.validDays">
+                <TextBox Text="{Binding ValidDays}" Width="120" HorizontalAlignment="Left" MaxLength="5" />
+            </c:Field>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="accent" Content="Issue certificate" Command="{Binding IssueCommand}" />
+                <Button Content="Advanced options…" Command="{Binding AdvancedCommand}" />
+                <Button Content="Back" Command="{Binding BackCommand}" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding Form.AdvancedSummary}" TextWrapping="Wrap" Opacity="0.75" />
+        </StackPanel>
+
+        <!-- Sign somebody else's request -->
+        <StackPanel IsVisible="{Binding IsSigning}" Spacing="20" Width="680" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock FontSize="18" FontWeight="SemiBold" Text="Sign a request (CSR)" />
+                <TextBlock Text="{Binding WorkingWith}" Opacity="0.75" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <c:Field HelpId="ca.requestText">
+                <TextBox Text="{Binding RequestText}" AcceptsReturn="True" Height="200"
+                         FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                         PlaceholderText="Paste the request here, including the BEGIN and END lines" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Content="Choose file…" Command="{Binding ChooseRequestFileCommand}" />
+                    <Button Content="Paste" Command="{Binding PasteRequestCommand}" />
+                </StackPanel>
+            </c:Field>
+
+            <c:Field HelpId="field.purpose">
+                <ComboBox ItemsSource="{Binding Form.PurposeOptions}" SelectedItem="{Binding SignPurpose}" MinWidth="320">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PurposeOption">
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </c:Field>
+
+            <c:Field HelpId="field.validDays">
+                <TextBox Text="{Binding ValidDays}" Width="120" HorizontalAlignment="Left" MaxLength="5" />
+            </c:Field>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="accent" Content="Sign request" Command="{Binding SignCommand}" />
+                <Button Content="Back" Command="{Binding BackCommand}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Result -->
+        <StackPanel IsVisible="{Binding IsDone}" Spacing="16" MaxWidth="680" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding DoneTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SuccessTextBrush}" />
+
+            <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold" Text="What to do next" />
+                <ItemsControl ItemsSource="{Binding DoneLines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,3" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <WrapPanel>
+                <Button Classes="accent" Content="Save authority certificate…" Command="{Binding SaveResultCertificateCommand}"
+                        IsVisible="{Binding ResultIsAuthority}" Margin="0,0,12,8" />
+                <Button Classes="accent" Content="Export or convert…" Command="{Binding ExportResultCommand}"
+                        IsVisible="{Binding !ResultIsAuthority}" Margin="0,0,12,8" />
+                <Button Content="Back to authorities" Command="{Binding BackCommand}" Margin="0,0,12,8" />
+                <Button Content="Open My certificates" Command="{Binding ShowLibraryCommand}" Margin="0,0,12,8" />
+            </WrapPanel>
+        </StackPanel>
+
+        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,16,0,0"
+                   Foreground="{DynamicResource ErrorTextBrush}" IsVisible="{Binding HasError}" />
+        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,16,0,0"
+                   Foreground="{DynamicResource SuccessTextBrush}" IsVisible="{Binding HasStatus}" />
+    </StackPanel>
+</UserControl>

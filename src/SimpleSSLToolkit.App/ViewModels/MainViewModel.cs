@@ -12,18 +12,20 @@ public partial class MainViewModel : ViewModelBase
     {
         // Screens that do a job, in the order a newcomer is most likely to need them.
         var convert = new ConvertViewModel(services, interaction, Navigate);
+        async System.Threading.Tasks.Task Export(SimpleSSLToolkit.Core.Library.StoredCertificate certificate)
+        {
+            await convert.LoadFromLibraryAsync(certificate);
+            Navigate("screen.convert");
+        }
+
         PageViewModel[] tasks =
         [
             new RequestViewModel(services, interaction, Navigate),
             new PendingViewModel(services, interaction, Navigate),
-            new LibraryViewModel(services, interaction, Navigate, async certificate =>
-            {
-                await convert.LoadFromLibraryAsync(certificate);
-                Navigate("screen.convert");
-            }),
+            new LibraryViewModel(services, interaction, Navigate, Export),
             convert,
-            new PlaceholderViewModel("screen.selfsigned", 5),
-            new PlaceholderViewModel("screen.ca", 5),
+            new SelfSignedViewModel(services, interaction, Navigate, Export),
+            new AuthorityViewModel(services, interaction, Navigate, Export),
             new PlaceholderViewModel("screen.winstore", 6),
         ];
 
