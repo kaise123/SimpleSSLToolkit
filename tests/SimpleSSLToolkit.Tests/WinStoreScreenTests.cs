@@ -302,7 +302,7 @@ public sealed class WinStoreScreenTests : IDisposable
     [Fact]
     public void Intermediates_stored_with_a_certificate_go_to_the_intermediate_store_but_roots_do_not()
     {
-        using var intermediate = Quick.CreateAuthority(new AuthorityDetails(new SubjectInfo("Store Test Issuing CA")), _root);
+        using var intermediate = Quick.CreateAuthority(new AuthorityDetails(new SubjectInfo("Store Test Issuing CA")) { ValidDays = 1825 }, _root);
         var request = Quick.CreateRequest(new CertificateDetails(new SubjectInfo("chained.example.com")));
         using var issued = Quick.IssueFromRequest(intermediate, request.CsrPem);
         using var key = ECDsa.Create();

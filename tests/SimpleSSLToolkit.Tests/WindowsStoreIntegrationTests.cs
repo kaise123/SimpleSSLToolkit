@@ -134,7 +134,7 @@ public sealed class WindowsStoreIntegrationTests : IDisposable
             csr = Engine.CreateRequestPem(new CertificateDetails(new SubjectInfo($"{_tag}.example.com")), key);
 
         using var root = Engine.CreateAuthority(new AuthorityDetails(new SubjectInfo($"{_tag} Root")) { Key = new KeySpec(KeyKind.Ecdsa, 256) });
-        using var intermediate = Engine.CreateAuthority(new AuthorityDetails(new SubjectInfo($"{_tag} Issuing")) { Key = new KeySpec(KeyKind.Ecdsa, 256) }, root);
+        using var intermediate = Engine.CreateAuthority(new AuthorityDetails(new SubjectInfo($"{_tag} Issuing")) { Key = new KeySpec(KeyKind.Ecdsa, 256), ValidDays = 1825 }, root);
         using var issued = Engine.IssueFromRequest(intermediate, csr, validDays: 2);
         _installed.Add((StoreKind.Personal, issued.Thumbprint));
         _installed.Add((StoreKind.Intermediate, intermediate.Thumbprint));

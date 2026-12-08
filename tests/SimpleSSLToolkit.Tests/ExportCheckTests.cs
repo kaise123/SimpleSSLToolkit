@@ -32,7 +32,8 @@ public sealed class ExportCheckTests : IDisposable
 
     public ExportCheckTests()
     {
-        _intermediate = Engine.CreateAuthority(new AuthorityDetails(new SubjectInfo("Big Public Issuing CA")), _root);
+        // Shorter than the root, as real intermediates are: one that would outlast its root is refused.
+        _intermediate = Engine.CreateAuthority(new AuthorityDetails(new SubjectInfo("Big Public Issuing CA")) { ValidDays = 1825 }, _root);
         var request = Engine.CreateRequest(new CertificateDetails(new SubjectInfo("shop.example.com")) { AlternativeNames = ["www.shop.example.com"] });
         _leaf = Engine.IssueFromRequest(_intermediate, request.CsrPem);
         _keyPem = request.PrivateKeyPem;

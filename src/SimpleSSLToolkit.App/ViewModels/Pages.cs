@@ -237,10 +237,24 @@ public partial class SettingsViewModel : PageViewModel
         LibraryMessageIsError = false;
         try
         {
-            var progress = new Progress<string>(step => LibraryMessage = step);
+            // Progress arrives a moment after it is reported, so a late step must not replace the outcome.
+            var gate = new object();
+            var finished = false;
+            var progress = new Progress<string>(step =>
+            {
+                lock (gate)
+                {
+                    if (!finished)
+                        LibraryMessage = step;
+                }
+            });
             var result = await Task.Run(() => _updater.UpdateAsync(LibraryVersionInPlace(), progress));
-            LibraryMessageIsError = !result.Updated && result.Version is not null;
-            LibraryMessage = result.Message;
+            lock (gate)
+            {
+                finished = true;
+                LibraryMessageIsError = !result.Updated && result.Version is not null;
+                LibraryMessage = result.Message;
+            }
         }
         finally
         {
