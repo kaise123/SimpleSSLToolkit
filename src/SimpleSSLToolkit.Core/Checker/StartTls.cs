@@ -145,6 +145,7 @@ public static class StartTls
     private static async Task<string> ExpectAsync(Stream stream, string start, string what, CancellationToken cancel)
     {
         var reply = new StringBuilder();
+        string? continued = null;
         while (true)
         {
             var line = await ReadLineAsync(stream, cancel).ConfigureAwait(false)
@@ -153,9 +154,14 @@ public static class StartTls
             if (reply.Length > 16384)
                 throw new ServiceException($"The server's {what} was far longer than expected.");
 
-            // "250-more follows" continues; "250 last line" ends. Untagged IMAP lines ("* ...") precede the tagged answer.
-            if (line.Length >= 4 && char.IsAsciiDigit(line[0]) && line[3] == '-')
+            // "220-more follows" opens a reply of several lines, which runs until a line starting "220 ".
+            // The lines in between need not carry the number at all (FTP greetings often do not).
+            if (continued is null && line.Length >= 4 && line.AsSpan(0, 3).IndexOfAnyExceptInRange('0', '9') < 0 && line[3] == '-')
+                continued = line[..3] + " ";
+            if (continued is not null && !line.StartsWith(continued, StringComparison.Ordinal) && line != continued.TrimEnd())
                 continue;
+
+            // Untagged IMAP lines ("* ...") precede the tagged answer.
             if (start.StartsWith("a1", StringComparison.Ordinal) && line.StartsWith('*'))
                 continue;
 

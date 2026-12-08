@@ -87,6 +87,48 @@ public class CheckerPartsTests
         var newest = TlsWire.ClientHello(TlsWire.Tls13, [0x1301], "www.example.com");
         Assert.Equal(0x0303, (newest[9] << 8) | newest[10]);
         Assert.True(newest.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x00, 0x2B, 0x00, 0x03, 0x02, 0x03, 0x04]) > 0);
+
+        // The key offered has to be a real one: Windows servers hang up on made-up bytes.
+        Assert.True(newest.AsSpan().IndexOf(Convert.FromHexString("8520F0098930A754748B7DDCB43EF75A0DBF3A0D26381AF4EBA4A98EAA9B4E6A")) > 0);
+    }
+
+    /// <summary>Plays a server's side of a plain-text conversation and ignores what is said to it.</summary>
+    private sealed class Script(string lines) : MemoryStream(Encoding.ASCII.GetBytes(lines))
+    {
+        public override void Write(ReadOnlySpan<byte> buffer) { }
+        public override void Write(byte[] buffer, int offset, int count) { }
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    [Theory]
+    // An FTP greeting of several lines, whose middle lines carry no number.
+    [InlineData(ServiceKind.Ftp, "220-Welcome\r\n    See the website for terms of use.\r\n220 Ready\r\n234 AUTH TLS OK\r\n")]
+    [InlineData(ServiceKind.Ftp, "220 Ready\r\n234 Go ahead\r\n")]
+    [InlineData(ServiceKind.Smtp, "220 mail.example.com ESMTP\r\n250-mail.example.com\r\n250-SIZE 1000\r\n250 STARTTLS\r\n220 Go ahead\r\n")]
+    [InlineData(ServiceKind.Imap, "* OK ready\r\n* CAPABILITY IMAP4rev1\r\na1 OK begin TLS\r\n")]
+    [InlineData(ServiceKind.Pop3, "+OK ready\r\n+OK begin TLS\r\n")]
+    public async Task Services_are_talked_into_starting_TLS(ServiceKind kind, string server)
+    {
+        using var stream = new Script(server);
+
+        await StartTls.PrepareAsync(stream, kind, CancellationToken.None);
+
+        Assert.Equal(stream.Length, stream.Position);
+    }
+
+    [Theory]
+    [InlineData(ServiceKind.Ftp, "220 Ready\r\n500 AUTH not understood\r\n", "AUTH TLS")]
+    [InlineData(ServiceKind.Smtp, "220 mail.example.com ESMTP\r\n250-mail.example.com\r\n250 SIZE 1000\r\n", "does not offer STARTTLS")]
+    [InlineData(ServiceKind.Smtp, "SSH-2.0-OpenSSH_9.6\r\n", "SMTP greeting")]
+    [InlineData(ServiceKind.Imap, "", "closed the connection")]
+    public async Task A_service_that_will_not_start_TLS_says_why(ServiceKind kind, string server, string expected)
+    {
+        using var stream = new Script(server);
+
+        var problem = await Assert.ThrowsAsync<ServiceException>(() => StartTls.PrepareAsync(stream, kind, CancellationToken.None));
+
+        Assert.Contains(expected, problem.Message);
     }
 
     // ---- Replies, built by hand -------------------------------------------------------

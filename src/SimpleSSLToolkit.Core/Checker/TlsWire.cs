@@ -32,6 +32,13 @@ public static class TlsWire
 
     private const int MaxReplyBytes = 512 * 1024;
 
+    /// <summary>
+    /// A genuine x25519 public key (the example in RFC 7748) to offer for the TLS 1.3 key exchange.
+    /// It has to be a real one: Windows servers drop the connection when given made-up bytes.
+    /// Nothing is ever encrypted with it, since the conversation ends at the server's answer.
+    /// </summary>
+    private static readonly byte[] X25519Share = Convert.FromHexString("8520F0098930A754748B7DDCB43EF75A0DBF3A0D26381AF4EBA4A98EAA9B4E6A");
+
     public static string VersionName(ushort version) => version switch
     {
         0x0002 => "SSL 2.0",
@@ -107,8 +114,7 @@ public static class TlsWire
                 {
                     extensions.U16(43).Block(2, w => w.Block(1, v => v.U16(Tls13)));
                     extensions.U16(45).Block(2, w => w.Block(1, m => m.U8(1)));
-                    // Any 32 bytes are a valid x25519 share; the conversation ends before it would be used.
-                    extensions.U16(51).Block(2, w => w.Block(2, share => share.U16(29).Block(2, key => key.Bytes(RandomNumberGenerator.GetBytes(32)))));
+                    extensions.U16(51).Block(2, w => w.Block(2, share => share.U16(29).Block(2, key => key.Bytes(X25519Share))));
                 }
             });
         }

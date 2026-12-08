@@ -21,6 +21,15 @@ public static class TlsReportText
         _ => "No grade could be given.",
     };
 
+    /// <summary>The word shown beside a line, so that its meaning does not rest on colour alone.</summary>
+    public static string Mark(Severity severity) => severity switch
+    {
+        Severity.Bad => "PROBLEM",
+        Severity.Warning => "WARNING",
+        Severity.Info => "NOTE",
+        _ => "OK",
+    };
+
     public static string ServerLine(TlsReport report)
     {
         var target = report.Target;
@@ -153,14 +162,7 @@ public static class TlsReportText
         Heading("Findings");
         foreach (var finding in report.Findings)
         {
-            var mark = finding.Severity switch
-            {
-                Severity.Bad => "PROBLEM",
-                Severity.Warning => "WARNING",
-                Severity.Info => "NOTE",
-                _ => "OK",
-            };
-            Line($"[{mark}] {finding.Title}");
+            Line($"[{Mark(finding.Severity)}] {finding.Title}");
             Line($"    {finding.Detail}");
         }
 

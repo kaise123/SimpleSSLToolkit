@@ -54,6 +54,7 @@ public sealed class TlsScanner
     private ServiceKind _service;
     private IPAddress[] _addresses = [];
     private IPAddress? _address;
+    private (ushort Version, ushort Cipher)? _agreed;
 
     private TlsScanner(TlsTarget target, TlsScanOptions options, IProgress<string>? progress)
     {
@@ -277,6 +278,13 @@ public sealed class TlsScanner
             return;
         }
 
+        _progress?.Report("Connecting the way an ordinary program would…");
+        var seen = await ConnectNormallyAsync(report, cancel).ConfigureAwait(false);
+
+        // A real connection is the best evidence there is: it outranks a hand-written question the server would not answer.
+        if (_agreed is { } agreed && report.Protocols.FindIndex(p => p.Id == agreed.Version) is >= 0 and var at && report.Protocols[at].Supported != true)
+            report.Protocols[at] = report.Protocols[at] with { Supported = true, Preferred = CipherSuites.Get(agreed.Cipher), Note = null };
+
         var legacy = report.Protocols.Where(p => p.Supported == true && p.Id is >= TlsWire.Ssl3 and <= TlsWire.Tls12).Select(p => p.Id).ToList();
         if (details is not null)
         {
@@ -296,9 +304,6 @@ public sealed class TlsScanner
             await AskAboutKeyExchangeAsync(report, legacy[0], cancel).ConfigureAwait(false);
         else
             report.HasAead = true;
-
-        _progress?.Report("Connecting the way an ordinary program would…");
-        var seen = await ConnectNormallyAsync(report, cancel).ConfigureAwait(false);
 
         _progress?.Report("Checking the certificate…");
         var certificates = Load(details?.Certificates) ?? seen;
@@ -449,18 +454,21 @@ public sealed class TlsScanner
                 },
             }, limit.Token).ConfigureAwait(false);
 
-            report.ClientProtocol = secure.SslProtocol switch
+            ushort? version = secure.SslProtocol switch
             {
-                SslProtocols.Tls13 => "TLS 1.3",
-                SslProtocols.Tls12 => "TLS 1.2",
-#pragma warning disable SYSLIB0039, CS0618 // Old versions are only named here, never asked for.
-                SslProtocols.Tls11 => "TLS 1.1",
-                SslProtocols.Tls => "TLS 1.0",
-                SslProtocols.Ssl3 => "SSL 3.0",
+                SslProtocols.Tls13 => TlsWire.Tls13,
+                SslProtocols.Tls12 => TlsWire.Tls12,
+#pragma warning disable SYSLIB0039, CS0618 // Old versions are only recognised here, never asked for.
+                SslProtocols.Tls11 => TlsWire.Tls11,
+                SslProtocols.Tls => TlsWire.Tls10,
+                SslProtocols.Ssl3 => TlsWire.Ssl3,
 #pragma warning restore SYSLIB0039, CS0618
-                var other => other.ToString(),
+                _ => null,
             };
+            report.ClientProtocol = version is { } known ? TlsWire.VersionName(known) : secure.SslProtocol.ToString();
             report.ClientCipher = secure.NegotiatedCipherSuite.ToString();
+            if (version is { } agreed)
+                _agreed = (agreed, (ushort)secure.NegotiatedCipherSuite);
 
             if (_service == ServiceKind.Direct)
                 await AskAsWebBrowserAsync(report, secure, cancel).ConfigureAwait(false);

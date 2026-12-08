@@ -24,13 +24,7 @@ public sealed record CheckLine(Severity Severity, string Title, string Detail)
     public bool IsGood => Severity == Severity.Good;
     public bool HasDetail => Detail.Length > 0;
 
-    public string Mark => Severity switch
-    {
-        Severity.Bad => "PROBLEM",
-        Severity.Warning => "WARNING",
-        Severity.Info => "NOTE",
-        _ => "OK",
-    };
+    public string Mark => TlsReportText.Mark(Severity);
 }
 
 public sealed record CipherGroup(string Protocol, IReadOnlyList<CheckLine> Suites);
@@ -210,6 +204,13 @@ public partial class CheckerViewModel(
             lock (gate)
                 finished = true;
             StatusMessage = "The check was stopped.";
+        }
+        catch (Exception e)
+        {
+            // Whatever a strange server manages to provoke, it must not take the program down.
+            lock (gate)
+                finished = true;
+            ErrorMessage = $"The check could not be completed: {e.Message}";
         }
         finally
         {

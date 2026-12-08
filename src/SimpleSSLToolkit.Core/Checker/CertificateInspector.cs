@@ -39,7 +39,7 @@ public static class CertificateInspector
             nameMatches = false;
         }
 
-        var (trusted, problem, notSent) = Trust(leaf, sent, customRoots, now, selfSigned);
+        var (trusted, problem, notSent) = Trust(leaf, sent, customRoots, now, selfSigned, inDate: !expired && !notYet);
 
         var ordered = LibraryStore.OrderChain(leaf, [.. sent]);
         var inChain = sent.Where(ordered.Contains).ToList();
@@ -57,7 +57,7 @@ public static class CertificateInspector
             SelfSigned = selfSigned,
             Trusted = trusted,
             TrustProblem = problem,
-                        // A chain this computer could follow says exactly which certificate the server left out. Otherwise,
+            // A chain this computer could follow says exactly which certificate the server left out. Otherwise,
             // go by the names: the first issuer that was neither sent nor is a known root.
             MissingIssuer = selfSigned ? null : trusted ? notSent : ChainBuilder.MissingIssuer(leaf, sent, trustedRoots),
             RootSent = ordered.Any(CertificateInfo.IsSelfSigned),
@@ -79,7 +79,7 @@ public static class CertificateInspector
     };
 
     private static (bool Trusted, string? Problem, string? NotSent) Trust(
-        X509Certificate2 leaf, IReadOnlyList<X509Certificate2> sent, X509Certificate2Collection? customRoots, DateTimeOffset now, bool selfSigned)
+        X509Certificate2 leaf, IReadOnlyList<X509Certificate2> sent, X509Certificate2Collection? customRoots, DateTimeOffset now, bool selfSigned, bool inDate)
     {
         using var chain = new X509Chain();
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
@@ -112,7 +112,9 @@ public static class CertificateInspector
                 : flags.HasFlag(X509ChainStatusFlags.UntrustedRoot) ? $"It leads to the root \"{top}\", which this computer does not trust. That is expected for a private or internal authority whose root has not been installed here."
                 : flags.HasFlag(X509ChainStatusFlags.Revoked) ? "It has been revoked by its authority."
                 : flags.HasFlag(X509ChainStatusFlags.NotSignatureValid) ? "A signature in its chain is not valid."
-                : (flags & ~(X509ChainStatusFlags.NotTimeValid | X509ChainStatusFlags.NotTimeNested)) == X509ChainStatusFlags.NoError ? null
+                // Dates alone: the server's own certificate being out of date is reported separately.
+                : (flags & ~(X509ChainStatusFlags.NotTimeValid | X509ChainStatusFlags.NotTimeNested)) == X509ChainStatusFlags.NoError
+                    ? (inDate ? "A certificate further up its chain has expired or is not valid yet. Install the authority's current intermediate certificate on the server." : null)
                 : string.Join(" ", chain.ChainStatus.Select(s => s.StatusInformation.Trim()).Where(s => s.Length > 0).Distinct());
             return (false, problem, null);
         }
