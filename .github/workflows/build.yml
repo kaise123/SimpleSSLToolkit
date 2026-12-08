@@ -2,6 +2,7 @@ name: Build and test
 
 on:
   push:
+    branches: ['**']   # A version tag is built by release.yml instead.
   workflow_dispatch:
 
 permissions:
@@ -11,8 +12,8 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Test
@@ -29,8 +30,8 @@ jobs:
             rid: linux-arm64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Test and package
@@ -44,6 +45,10 @@ jobs:
           tar -xzf publish/release/*-${{ matrix.rid }}-portable.tar.gz -C "$RUNNER_TEMP/app"
           cd "$RUNNER_TEMP/app/SimpleSSLToolkit"
           test -x ./SimpleSSLToolkit
+          # The command line needs no screen, and says when it does not understand.
+          ./SimpleSSLToolkit version | grep -q '^Simple SSL Toolkit [0-9]'
+          ./SimpleSSLToolkit help | grep -q 'Exit codes'
+          rc=0; ./SimpleSSLToolkit check || rc=$?; test "$rc" = "64"
           xvfb-run -a -s "-screen 0 1400x900x24" bash -c '
             ./SimpleSSLToolkit > run.log 2>&1 &
             pid=$!
@@ -54,7 +59,7 @@ jobs:
           '
           # Private keys are kept in Data: it must be closed to other users.
           test "$(stat -c %a Data)" = "700"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ${{ matrix.rid }}
